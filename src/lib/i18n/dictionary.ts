@@ -48,6 +48,7 @@ export interface Dict {
     filterLocation: string; allLocations: string; filterRound: string; allRounds: string;
     upcoming: string; past: string; vs: string; at: string; viewIbba: string;
     responsible: string; phone: string; home: string; away: string; round: string; showMore: string;
+    showEarlier: string; teamsSelected: string;
   };
   coach: {
     loginTitle: string; loginSubtitle: string; idLabel: string; idPlaceholder: string;
@@ -311,8 +312,10 @@ export const dictionaries: Record<Locale, Dict> = {
     games: {
       eyebrow: "الجدول",
       heading: "المباريات",
-      subheading: "المباريات القادمة أولاً، ثم نتائج المباريات السابقة.",
+      subheading: "كل المباريات حسب التاريخ — تبدأ القائمة من المباراة القادمة.",
       showMore: "عرض المزيد",
+      showEarlier: "عرض المباريات السابقة",
+      teamsSelected: "فرق مختارة",
       empty: "لا توجد مباريات مجدولة بعد.",
       filterTeam: "حسب الفريق",
       filterPlayer: "حسب اللاعب",
@@ -629,8 +632,10 @@ export const dictionaries: Record<Locale, Dict> = {
     games: {
       eyebrow: "לוח משחקים",
       heading: "משחקים",
-      subheading: "המשחקים הקרובים קודם, ואחריהם המשחקים שכבר התקיימו.",
+      subheading: "כל המשחקים לפי תאריך — הרשימה נפתחת במשחק הקרוב.",
       showMore: "הצג עוד",
+      showEarlier: "הצג משחקים קודמים",
+      teamsSelected: "קבוצות נבחרות",
       empty: "אין משחקים מתוזמנים עדיין.",
       filterTeam: "לפי קבוצה",
       filterPlayer: "לפי שחקן",
@@ -947,8 +952,10 @@ export const dictionaries: Record<Locale, Dict> = {
     games: {
       eyebrow: "Schedule",
       heading: "Games",
-      subheading: "Upcoming games first, followed by the games already played.",
+      subheading: "Every game in date order — the list opens at the next game.",
       showMore: "Show more",
+      showEarlier: "Show earlier games",
+      teamsSelected: "Teams selected",
       empty: "No games scheduled yet.",
       filterTeam: "By team",
       filterPlayer: "By player",

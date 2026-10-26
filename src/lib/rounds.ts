@@ -16,3 +16,9 @@ export function teamRounds(team: Pick<Team, "matches">): Map<string, string> {
 export function matchRound(team: Pick<Team, "matches">, match: Pick<Match, "id">): string {
   return teamRounds(team).get(match.id) ?? "";
 }
+
+/** A copy of the matches in date order (earliest first; undated games last). */
+export function byDate<T extends Pick<Match, "date">>(matches: T[]): T[] {
+  const time = (m: T) => (m.date ? +new Date(m.date) : Infinity);
+  return [...matches].sort((a, b) => time(a) - time(b));
+}

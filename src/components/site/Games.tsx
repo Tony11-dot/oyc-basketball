@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import type { Match, Player, Team } from "@/lib/types";
@@ -20,19 +20,18 @@ interface Fixture {
 
 type LocationFilter = "all" | "home" | "away";
 
-// Public "Games" section. Aggregates every team's fixtures into one schedule,
-// ordered by date (soonest first), filterable by team, player and home/away.
+// Public "Games" section. Aggregates every team's fixtures into one schedule in
+// date order, filterable by teams (several at once), player, home/away and round.
 // Tapping a fixture opens a dramatic team-vs-team detail view. The data comes
 // straight from the teams' matches — the single source managed in admin.
 export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]; bg?: string }) {
   const { t, pick, locale } = useI18n();
-  const [teamFilter, setTeamFilter] = useState<string>("all");
+  const [teamFilter, setTeamFilter] = useState<string[]>([]); // empty = all teams
   const [playerFilter, setPlayerFilter] = useState<string>("all");
   const [locationFilter, setLocationFilter] = useState<LocationFilter>("all");
   const [roundFilter, setRoundFilter] = useState<string>("all");
   const [selected, setSelected] = useState<Fixture | null>(null);
 
-  // Flatten all fixtures and sort ascending by date (undated games sort last).
   // Round of every fixture, per team (admin's label, else its schedule position).
   const rounds = useMemo(() => new Map(teams.map((tm) => [tm.id, teamRounds(tm)])), [teams]);
 
@@ -45,6 +44,7 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
     [rounds],
   );
 
+  // Flatten all fixtures and sort ascending by date (undated games sort last).
   const fixtures = useMemo<Fixture[]>(() => {
     const all: Fixture[] = [];
     for (const team of teams) for (const match of team.matches) all.push({ match, team });
@@ -60,32 +60,36 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => setNow(Date.now()), []);
 
-  // Once we know "now": upcoming games first (soonest on top), then past games
-  // (most recent first) — a season can hold 100+ fixtures, so what's next matters.
-  const ordered = useMemo<Fixture[]>(() => {
-    if (now == null) return fixtures;
-    const isPast = (f: Fixture) => !!f.match.date && +new Date(f.match.date) < now;
-    return [...fixtures.filter((f) => !isPast(f)), ...fixtures.filter(isPast).reverse()];
-  }, [fixtures, now]);
-
   const visible = useMemo(
     () =>
-      ordered.filter(({ match, team }) => {
-        if (teamFilter !== "all" && team.id !== teamFilter) return false;
+      fixtures.filter(({ match, team }) => {
+        if (teamFilter.length > 0 && !teamFilter.includes(team.id)) return false;
         if (playerFilter !== "all" && !team.playerIds.includes(playerFilter)) return false;
         if (locationFilter === "home" && match.isHome === false) return false;
         if (locationFilter === "away" && match.isHome !== false) return false;
         if (roundFilter !== "all" && rounds.get(team.id)?.get(match.id) !== roundFilter) return false;
         return true;
       }),
-    [ordered, teamFilter, playerFilter, locationFilter, roundFilter, rounds],
+    [fixtures, teamFilter, playerFilter, locationFilter, roundFilter, rounds],
   );
 
-  // Show a page of games at a time so the section stays a sensible length on
-  // phones; any filter change starts again from the first page.
+  // The list stays in date order but opens at the next upcoming game — a season
+  // can hold 100+ fixtures, so what's next matters. Earlier games are revealed
+  // above it on demand, later ones a page at a time below; any filter change
+  // starts again from the next game.
   const PAGE = 8;
-  const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [teamFilter, playerFilter, locationFilter, roundFilter]);
+  const filterKey = JSON.stringify([teamFilter, playerFilter, locationFilter, roundFilter]);
+  const [paging, setPaging] = useState({ key: filterKey, limit: PAGE, earlier: 0 });
+  const { limit, earlier } = paging.key === filterKey ? paging : { limit: PAGE, earlier: 0 };
+  const page = (more: Partial<{ limit: number; earlier: number }>) => setPaging({ key: filterKey, limit, earlier, ...more });
+  const firstUpcoming = useMemo(() => {
+    if (now == null) return 0;
+    const i = visible.findIndex((f) => !f.match.date || +new Date(f.match.date) >= now);
+    // All games past: open on the last page of results rather than an empty list.
+    return i === -1 ? Math.max(0, visible.length - PAGE) : i;
+  }, [visible, now]);
+  const start = Math.max(0, firstUpcoming - earlier);
+  const end = firstUpcoming + limit;
 
   const selectCls =
     "h-11 rounded-xl border border-line bg-white px-3.5 text-sm font-semibold text-ink outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10";
@@ -102,12 +106,7 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
           <>
             {/* Filters */}
             <div className="mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-3">
-              <select value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} className={selectCls} aria-label={t.games.filterTeam}>
-                <option value="all">{t.games.allTeams}</option>
-                {teams.map((tm) => (
-                  <option key={tm.id} value={tm.id}>{pick(tm.name)}</option>
-                ))}
-              </select>
+              <TeamMultiSelect teams={teams} value={teamFilter} onChange={setTeamFilter} className={selectCls} />
               <select value={playerFilter} onChange={(e) => setPlayerFilter(e.target.value)} className={selectCls} aria-label={t.games.filterPlayer}>
                 <option value="all">{t.games.allPlayers}</option>
                 {players.map((p) => (
@@ -138,8 +137,19 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
               <p className="mt-10 text-center text-muted">{t.games.empty}</p>
             ) : (
               <>
-              <ul className="mx-auto mt-10 max-w-3xl space-y-5">
-                {visible.slice(0, limit).map(({ match, team }, i) => {
+              {start > 0 && (
+                <div className="mt-10 text-center">
+                  <button
+                    type="button"
+                    onClick={() => page({ earlier: earlier + PAGE * 2 })}
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-5 py-3 text-sm font-bold text-brand-dark shadow-sm transition hover:-translate-y-0.5 hover:shadow-card"
+                  >
+                    ↑ {t.games.showEarlier} <span className="text-muted">({start})</span>
+                  </button>
+                </div>
+              )}
+              <ul className={cn("mx-auto max-w-3xl space-y-5", start > 0 ? "mt-6" : "mt-10")}>
+                {visible.slice(start, end).map(({ match, team }, i) => {
                   const past = now != null && match.date ? +new Date(match.date) < now : false;
                   const dp = matchDateParts(match, locale);
                   const round = rounds.get(team.id)?.get(match.id);
@@ -263,14 +273,14 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
                   );
                 })}
               </ul>
-              {visible.length > limit && (
+              {visible.length > end && (
                 <div className="mt-6 text-center">
                   <button
                     type="button"
-                    onClick={() => setLimit((l) => l + PAGE * 2)}
+                    onClick={() => page({ limit: limit + PAGE * 2 })}
                     className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-5 py-3 text-sm font-bold text-brand-dark shadow-sm transition hover:-translate-y-0.5 hover:shadow-card"
                   >
-                    {t.games.showMore} <span className="text-muted">({visible.length - limit})</span>
+                    {t.games.showMore} <span className="text-muted">({visible.length - end})</span>
                   </button>
                 </div>
               )}
@@ -284,5 +294,117 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
         <GameDetailModal match={selected.match} team={selected.team} onClose={() => setSelected(null)} />
       )}
     </section>
+  );
+}
+
+// Team filter that takes several teams at once: a select-styled button opening
+// a checklist. No teams ticked means every team.
+function TeamMultiSelect({
+  teams,
+  value,
+  onChange,
+  className,
+}: {
+  teams: Team[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+  className: string;
+}) {
+  const { t, pick } = useI18n();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  const toggle = (id: string) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id]);
+  const label =
+    value.length === 0
+      ? t.games.allTeams
+      : value.length === 1
+        ? pick(teams.find((tm) => tm.id === value[0])?.name ?? { ar: "", he: "", en: "" })
+        : `${t.games.teamsSelected} (${value.length})`;
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={t.games.filterTeam}
+        className={cn(className, "inline-flex max-w-[16rem] items-center gap-2", value.length > 0 && "border-brand text-brand-dark")}
+      >
+        <span className="truncate">{label}</span>
+        <span aria-hidden className={cn("text-xs transition", open && "rotate-180")}>▾</span>
+      </button>
+      {open && (
+        <ul
+          role="listbox"
+          aria-multiselectable="true"
+          className="absolute start-0 z-20 mt-2 max-h-80 w-64 overflow-y-auto rounded-xl border border-line bg-white py-1 shadow-card"
+        >
+          <li>
+            <button
+              type="button"
+              role="option"
+              aria-selected={value.length === 0}
+              onClick={() => onChange([])}
+              className={cn(
+                "flex w-full items-center gap-3 px-4 py-2.5 text-start text-sm transition hover:bg-brand-50",
+                value.length === 0 ? "font-bold text-brand-dark" : "text-ink",
+              )}
+            >
+              <Check checked={value.length === 0} />
+              {t.games.allTeams}
+            </button>
+          </li>
+          {teams.map((tm) => {
+            const on = value.includes(tm.id);
+            return (
+              <li key={tm.id}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  onClick={() => toggle(tm.id)}
+                  className={cn(
+                    "flex w-full items-center gap-3 px-4 py-2.5 text-start text-sm transition hover:bg-brand-50",
+                    on ? "font-bold text-brand-dark" : "text-ink",
+                  )}
+                >
+                  <Check checked={on} />
+                  {pick(tm.name)}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Check({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-5 shrink-0 place-items-center rounded-md border text-xs font-black transition",
+        checked ? "border-brand bg-brand text-white" : "border-line bg-white text-transparent",
+      )}
+    >
+      ✓
+    </span>
   );
 }

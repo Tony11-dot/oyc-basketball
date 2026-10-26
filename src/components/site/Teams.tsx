@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import type { Coach, Match, Player, Team } from "@/lib/types";
 import { formatMatchDateTime } from "@/lib/matchDate";
-import { teamRounds } from "@/lib/rounds";
+import { byDate, teamRounds } from "@/lib/rounds";
 import { ImageBlock } from "@/components/ui/ImageBlock";
 import { SectionHeading } from "./SectionHeading";
 import { SectionBg } from "./SectionBg";
@@ -233,7 +233,7 @@ export function Teams({ teams, players, coaches = [], bg }: { teams: Team[]; pla
                       <p className="mt-3 text-sm text-muted">{t.teams.noMatches}</p>
                     ) : (
                       <ul className="mt-4 space-y-3">
-                        {open.matches.map((m) => ({ m, round: openRounds?.get(m.id) })).map(({ m, round }) => (
+                        {byDate(open.matches).map((m) => ({ m, round: openRounds?.get(m.id) })).map(({ m, round }) => (
                           <li
                             key={m.id}
                             onClick={() => setSelected({ match: m, team: open })}
