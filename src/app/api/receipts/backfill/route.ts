@@ -1,5 +1,5 @@
 import { getReceipts, getPlayers, updatePlayers } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 
 // POST — one-time (or occasional) reconciliation: sum every player's receipts
 // and raise their paidAmount to at least that total. Needed because receipts
@@ -8,9 +8,8 @@ import { isAuthed } from "@/lib/auth";
 // Never lowers paidAmount — a receipt total is a floor, not a replacement,
 // so manual payments recorded without a receipt are preserved.
 export async function POST() {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
 
   const [receipts, players] = await Promise.all([getReceipts(), getPlayers()]);
 

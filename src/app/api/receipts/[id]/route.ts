@@ -1,5 +1,5 @@
 import { updateReceipts, updatePlayers } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import type { Receipt } from "@/lib/types";
 
 // DELETE — remove a receipt (admin only).
@@ -7,9 +7,8 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   let removed: Receipt | undefined;
   await updateReceipts((list) => {

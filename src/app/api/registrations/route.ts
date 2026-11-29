@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { getRegistrations, updateRegistrations } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { validateRegistration } from "@/lib/validation";
 import { sendRegistrationEmails } from "@/lib/mail";
 import { getAssets, fillRegistrationPdf, storeFilledPdf } from "@/lib/registrationPdf";
@@ -9,9 +9,8 @@ import type { Registration } from "@/lib/types";
 
 // GET — list registrations (admin only), newest first.
 export async function GET() {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const registrations = (await getRegistrations())
     .slice()
     .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));

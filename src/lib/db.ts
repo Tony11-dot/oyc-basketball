@@ -4,6 +4,7 @@
 import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
+import { DATA_DIR } from "./dataDir";
 import type { AdminSettings, AttendanceRecord, Coach, Highlight, Player, Receipt, Registration, SiteContent, Team } from "./types";
 import { demoCoaches, demoGallery, demoHighlights, demoPlayers, demoStaff, demoTeams, demoVolunteers } from "./demoData";
 import { currentIbbaLink } from "./ibbaLeagues";
@@ -23,8 +24,7 @@ async function redis(): Promise<RedisClient> {
   return _redis;
 }
 
-// Local-dev file storage (only used when Redis isn't configured).
-const DATA_DIR = process.env.VERCEL ? "/tmp/oyc-data" : path.join(process.cwd(), "data");
+// Local-dev file storage (only used when Redis isn't configured): see ./dataDir.
 
 // Serialise writes per-key to avoid lost updates within a single instance.
 const locks = new Map<string, Promise<unknown>>();

@@ -1,21 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { isAuthed } from "@/lib/auth";
-
-// Find the Vercel Blob read-write token. The SDK reads BLOB_READ_WRITE_TOKEN,
-// but when a Blob store is connected under a custom name Vercel may expose the
-// token under a different variable. Blob tokens always start with
-// "vercel_blob_rw_", so fall back to scanning the environment for it and pin it
-// to BLOB_READ_WRITE_TOKEN so the SDK picks it up.
-function resolveBlobToken(): string | undefined {
-  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN;
-  for (const value of Object.values(process.env)) {
-    if (typeof value === "string" && value.startsWith("vercel_blob_rw_")) {
-      process.env.BLOB_READ_WRITE_TOKEN = value;
-      return value;
-    }
-  }
-  return undefined;
-}
+import { resolveBlobToken } from "@/lib/blob";
+import { UPLOAD_TYPES } from "@/lib/uploadTypes";
 
 // POST — issues a short-lived token so the browser can upload an image straight
 // to Vercel Blob (bypasses the serverless request-size limit, so large phone
@@ -39,16 +25,7 @@ export async function POST(request: Request) {
       onBeforeGenerateToken: async () => {
         if (!(await isAuthed())) throw new Error("Unauthorized");
         return {
-          allowedContentTypes: [
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-            "image/gif",
-            "image/svg+xml",
-            "video/mp4",
-            "video/webm",
-            "video/quicktime",
-          ],
+          allowedContentTypes: UPLOAD_TYPES,
           maximumSizeInBytes: 200 * 1024 * 1024,
           addRandomSuffix: true,
         };

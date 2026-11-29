@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { getTeams, updateTeams } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { localized, parseMatches, strList } from "@/lib/api";
 import type { Team } from "@/lib/types";
 
@@ -16,9 +16,8 @@ export async function GET(request: Request) {
 // client-generated id so autosave can retry safely without ids ever changing;
 // posting the same id twice updates instead of duplicating.
 export async function POST(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   let body: Record<string, unknown>;
   try {
     body = await request.json();

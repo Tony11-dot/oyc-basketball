@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { getAttendance, getTeams, updateAttendance } from "@/lib/db";
 import { isAuthed } from "@/lib/auth";
+import { unauthorized } from "@/lib/guard";
 import { getCurrentCoach } from "@/lib/coachAuth";
 import type { AttendanceRecord, AttendanceStatus } from "@/lib/types";
 
@@ -21,7 +22,7 @@ export async function GET(request: Request) {
   const admin = await isAuthed();
   const coach = admin ? null : await getCurrentCoach();
   if (!admin && !coach) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
   }
 
   const params = new URL(request.url).searchParams;
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
   const admin = await isAuthed();
   const coach = admin ? null : await getCurrentCoach();
   if (!admin && !coach) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
   }
 
   let body: Record<string, unknown>;

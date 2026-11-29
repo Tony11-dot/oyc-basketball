@@ -1,5 +1,5 @@
 import { getRegistrations } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { loadFilledPdf } from "@/lib/registrationPdf";
 
 // GET — stream the filled registration PDF (admin only). Works whether the file
@@ -8,9 +8,8 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   const reg = (await getRegistrations()).find((r) => r.id === id);
   if (!reg) return Response.json({ error: "Not found" }, { status: 404 });

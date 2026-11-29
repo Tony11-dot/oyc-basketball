@@ -1,11 +1,11 @@
-import { isAuthed, checkPassword, setPassword } from "@/lib/auth";
+import { checkPassword, setPassword } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 
 // POST — change the admin password. Requires an active admin session and the
 // current password. Body: { current: string, next: string }
 export async function POST(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
 
   let body: { current?: string; next?: string };
   try {

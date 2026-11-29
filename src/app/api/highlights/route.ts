@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { getHighlights, updateHighlights } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { localized } from "@/lib/api";
 import type { Highlight } from "@/lib/types";
 
@@ -12,9 +12,8 @@ export async function GET() {
 
 // POST — create a highlight reel (admin only).
 export async function POST(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   let body: Record<string, unknown>;
   try {
     body = await request.json();
