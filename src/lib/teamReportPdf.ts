@@ -7,6 +7,7 @@ import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage } from "pdf
 import fontkit from "@pdf-lib/fontkit";
 import type { Player, Team } from "./types";
 import { DEFAULT_FEE } from "./fees";
+import { CLUB_AR, CITY_AR, formatPdfDate, pdfAssets } from "./pdfAssets";
 import { drawLine, hasHebrew, measure } from "./pdfArabic";
 
 const NAVY = rgb(0.05, 0.13, 0.31);
@@ -19,50 +20,11 @@ const AMBER = rgb(0.72, 0.45, 0.05);
 const GREEN = rgb(0.02, 0.47, 0.34);
 const WHITE = rgb(1, 1, 1);
 
-const CLUB_AR = "النادي الأرثوذكسي لكرة السلة";
-const CITY_AR = "الناصرة";
-
-let _font: Uint8Array | null = null;
-let _hebFont: Uint8Array | null = null;
-let _logo: Uint8Array | null = null;
-
-async function fetchBin(baseUrl: string, p: string): Promise<Uint8Array> {
-  const res = await fetch(new URL(p, baseUrl));
-  if (!res.ok) throw new Error(`fetch ${p} failed: ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
-
-async function assets(baseUrl: string) {
-  if (!_font) _font = await fetchBin(baseUrl, "/forms/Amiri-Regular.ttf");
-  // Amiri has no Hebrew glyphs — team/player names typed in Hebrew fall back to
-  // Noto Sans Hebrew (missing file just means Hebrew shows as boxes, not a 500).
-  if (!_hebFont) {
-    try {
-      _hebFont = await fetchBin(baseUrl, "/forms/NotoSansHebrew-Regular.ttf");
-    } catch {
-      _hebFont = new Uint8Array();
-    }
-  }
-  if (!_logo) {
-    try {
-      _logo = await fetchBin(baseUrl, "/logo.png");
-    } catch {
-      _logo = new Uint8Array();
-    }
-  }
-  return { font: _font, hebFont: _hebFont, logo: _logo };
-}
-
 const W = 595.28;
 const H = 841.89;
 const M = 52;
 
 const fmt = (n: number) => n.toLocaleString("en-US");
-
-function formatDate(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
-}
 
 // Table columns, laid out right-to-left: name | number | fee | paid | left.
 // Widths sum to the content width (491.28).
@@ -93,7 +55,7 @@ function drawFooter(page: PDFPage, font: PDFFont, latin: PDFFont, pageNo: number
  * `defaultFee` is the club's current default fee (admin → Content → Register),
  * used for any player with no explicit fee override. */
 export async function buildTeamReportPdf(baseUrl: string, team: Team, players: Player[], defaultFee: number = DEFAULT_FEE): Promise<Uint8Array> {
-  const { font: fontBytes, hebFont: hebBytes, logo } = await assets(baseUrl);
+  const { font: fontBytes, hebFont: hebBytes, logo } = await pdfAssets(baseUrl);
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(fontBytes, { subset: false });
@@ -151,7 +113,7 @@ export async function buildTeamReportPdf(baseUrl: string, team: Team, players: P
   // Info row: date + player count
   const infoY = pillY - 48;
   drawLine(page, font, `عدد اللاعبين: ${rows.length}`, { x: M, y: infoY, size: 10.5, color: MUTED, boxWidth: W - 2 * M, align: "end" });
-  drawLine(page, font, `التاريخ: ${formatDate(new Date())}`, { x: M, y: infoY, size: 10.5, color: MUTED, boxWidth: W - 2 * M, align: "start" });
+  drawLine(page, font, `التاريخ: ${formatPdfDate(new Date())}`, { x: M, y: infoY, size: 10.5, color: MUTED, boxWidth: W - 2 * M, align: "start" });
 
   // Summary tiles (RTL: due | collected | outstanding)
   const tileY = infoY - 66;

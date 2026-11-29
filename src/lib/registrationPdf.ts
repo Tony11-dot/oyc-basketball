@@ -13,6 +13,10 @@ import { PDFDocument, PDFRef, rgb, type PDFForm, type PDFField, type PDFFont, ty
 import fontkit from "@pdf-lib/fontkit";
 import reshaper from "arabic-reshaper";
 import type { Registration } from "./types";
+import { resolveBlobToken } from "./blob";
+import { DATA_DIR } from "./dataDir";
+import { arabicFont, fetchBin } from "./pdfAssets";
+import { drawGlyphs, hasArabic } from "./pdfArabic";
 import { JERSEY_SIZES, PAYMENT_VALUES, PDF_FIELD_MAP, SIGNATURE_FIELD, type RegistrationInput } from "./registrationFields";
 
 // Choice fields are rendered as a row of option boxes (like the paper form) with
@@ -22,42 +26,23 @@ const CHOICE_OPTIONS: Record<string, readonly string[]> = {
   payment_method: PAYMENT_VALUES,
 };
 
-// Mirror db.ts: ephemeral /tmp on Vercel, project ./data locally.
-const DATA_DIR = process.env.VERCEL ? "/tmp/oyc-data" : path.join(process.cwd(), "data");
 const formsDir = () => path.join(DATA_DIR, "forms");
 const localPath = (id: string) => path.join(formsDir(), `${id}.pdf`);
 
-function resolveBlobToken(): string | undefined {
-  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN;
-  for (const value of Object.values(process.env)) {
-    if (typeof value === "string" && value.startsWith("vercel_blob_rw_")) {
-      process.env.BLOB_READ_WRITE_TOKEN = value;
-      return value;
-    }
-  }
-  return undefined;
-}
-
 // ---- assets (fetched once from /public, cached in module scope) -------------
 let _template: Uint8Array | null = null;
-let _font: Uint8Array | null = null;
-async function fetchBin(baseUrl: string, p: string): Promise<Uint8Array> {
-  const res = await fetch(new URL(p, baseUrl));
-  if (!res.ok) throw new Error(`fetch ${p} failed: ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
 export async function getAssets(baseUrl: string): Promise<{ template: Uint8Array; font: Uint8Array }> {
   if (!_template) _template = await fetchBin(baseUrl, "/forms/registration-template.pdf");
-  if (!_font) _font = await fetchBin(baseUrl, "/forms/Amiri-Regular.ttf");
-  return { template: _template, font: _font };
+  return { template: _template, font: await arabicFont(baseUrl) };
 }
 
 // ---- Arabic shaping ---------------------------------------------------------
-const hasArabic = (s: string) => /[؀-ۿ]/.test(s);
 const LTR_RUN = /^[A-Za-z0-9@._+\-/:#&()]+$/;
 
 /** Reshape Arabic to presentation forms and reorder to visual RTL, keeping
- * embedded Latin/number runs left-to-right. */
+ * embedded Latin/number runs left-to-right. NOTE: not yet the same rule as
+ * pdfArabic.toVisual — this one does not keep "," "%" "₪" inside a number run,
+ * so "1,200" comes out reversed. Merged (and that fixed) in the audit fixes. */
 function toVisual(text: string): string {
   const reshaped = reshaper.convertArabic(text);
   const tokens = reshaped.match(/[A-Za-z0-9@._+\-/:#&()]+|\s+|[^A-Za-z0-9@._+\-/:#&()\s]/g) ?? [];
@@ -66,21 +51,6 @@ function toVisual(text: string): string {
 }
 
 interface Rect { x: number; y: number; width: number; height: number }
-
-type Rgb = ReturnType<typeof rgb>;
-
-// Draw an already-visual-ordered string one glyph at a time at explicit x
-// positions. This is essential for Arabic: drawing it as a single text run lets
-// the viewer (Apple Preview / Quick Look / pdfium) re-apply its own bidi and
-// mangle our pre-shaped text. Positioning each glyph individually locks the
-// visual order in every viewer.
-function drawGlyphs(page: PDFPage, font: PDFFont, visual: string, x: number, y: number, size: number, color: Rgb) {
-  let cx = x;
-  for (const ch of visual) {
-    page.drawText(ch, { x: cx, y, size, font, color });
-    cx += font.widthOfTextAtSize(ch, size);
-  }
-}
 
 function drawValue(page: PDFPage, font: PDFFont, rect: Rect, value: string) {
   const rtl = hasArabic(value);
