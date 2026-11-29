@@ -1,5 +1,6 @@
 // The one list of file types the admin may upload (images and videos), shared by
-// the Blob token route and the local-dev upload route.
+// the Blob token route and the local-dev upload route. SVG is not allowed: an
+// SVG can carry script, and a photo site has no need for one.
 
 /** Allowed MIME type → file extension. */
 export const UPLOAD_EXTENSIONS: Record<string, string> = {
@@ -7,7 +8,6 @@ export const UPLOAD_EXTENSIONS: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
   "image/gif": "gif",
-  "image/svg+xml": "svg",
   "video/mp4": "mp4",
   "video/webm": "webm",
   "video/quicktime": "mov",

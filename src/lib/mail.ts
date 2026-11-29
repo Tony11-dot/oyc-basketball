@@ -6,22 +6,22 @@ import type { Registration } from "./types";
 //
 //   SMTP_HOST   default smtp-mail.outlook.com  (Hotmail/Outlook consumer)
 //   SMTP_PORT   default 587 (STARTTLS)
-//   SMTP_USER   the mailbox we authenticate + send as (said_abu_a@hotmail.com)
+//   SMTP_USER   the mailbox we authenticate + send as (required; none built in)
 //   SMTP_PASS   an *app password* for that mailbox (required to actually send)
 //   MAIL_FROM   display From, default `OBA Nazareth <SMTP_USER>`
 //   MAIL_TO     where club notifications go, default SMTP_USER
 //
-// If SMTP_PASS is missing we no-op (log a warning) so local dev and the
+// If SMTP_USER or SMTP_PASS is missing we no-op (log a warning) so local dev and the
 // registration flow keep working without credentials.
 
 const HOST = process.env.SMTP_HOST || "smtp-mail.outlook.com";
 const PORT = Number(process.env.SMTP_PORT || 587);
-const USER = process.env.SMTP_USER || "said_abu_a@hotmail.com";
+const USER = process.env.SMTP_USER || "";
 const PASS = process.env.SMTP_PASS;
 const FROM = process.env.MAIL_FROM || `OBA Nazareth <${USER}>`;
 const ADMIN_TO = process.env.MAIL_TO || USER;
 
-export const mailEnabled = () => Boolean(PASS);
+export const mailEnabled = () => Boolean(PASS && USER);
 
 let cached: nodemailer.Transporter | null = null;
 function transporter() {
@@ -68,7 +68,7 @@ const row = (label: string, value: string) =>
  */
 export async function sendRegistrationEmails(reg: Registration, pdf?: Uint8Array): Promise<void> {
   if (!mailEnabled()) {
-    console.warn("[mail] SMTP_PASS not set — skipping registration emails");
+    console.warn("[mail] SMTP_USER/SMTP_PASS not set — skipping registration emails");
     return;
   }
   const player = reg.playerName || `${reg.firstName ?? ""} ${reg.lastName ?? ""}`.trim();
