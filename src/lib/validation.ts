@@ -3,12 +3,25 @@ import { JERSEY_SIZES, PAYMENT_VALUES, type RegistrationInput } from "./registra
 
 // Accepts Israeli & international formats: digits, spaces, dashes, leading +.
 const PHONE_RE = /^\+?[\d\s-]{7,18}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// One plain address: no quotes, brackets, commas or other characters that mail
+// libraries read as "another recipient" or "a name before the address".
+const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
 
 export const isValidPhone = (v: string) => PHONE_RE.test(v.trim());
 export const isValidEmail = (v: string) => EMAIL_RE.test(v.trim());
 
 export type { RegistrationInput };
+
+/** Shortest admin password the app accepts when it is changed. */
+export const MIN_ADMIN_PASSWORD = 10;
+
+/** Longest accepted text for each registration field (the form and the API agree). */
+export const MAX_LEN = {
+  playerName: 100, idNumber: 20, birthDate: 20, phonePlayer: 18,
+  fatherName: 100, motherName: 100, phoneFather: 18, phoneMother: 18,
+  email: 254, address: 200, school: 100, classGrade: 30,
+  jerseySize: 10, paymentMethod: 30, guardianName: 100, dateSigned: 20,
+} as const satisfies Record<keyof RegistrationInput, number>;
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
@@ -51,6 +64,11 @@ export function validateRegistration(
     ["paymentMethod", paymentMethod], ["guardianName", guardianName], ["dateSigned", dateSigned],
   ];
   for (const [name, value] of required) if (!value) return { ok: false, error: `${name} is required` };
+
+  // A full-size essay in a name field would be stored, drawn on the PDF and
+  // emailed, so every field has a ceiling (the browser form uses the same one).
+  const all: [keyof RegistrationInput, string][] = [...required, ["email", email]] as [keyof RegistrationInput, string][];
+  for (const [name, value] of all) if (value.length > MAX_LEN[name]) return { ok: false, error: `${name} is too long` };
 
   if (!isValidEmail(email)) return { ok: false, error: "valid email is required" };
 

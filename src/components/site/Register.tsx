@@ -8,7 +8,7 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useToast } from "@/components/ui/Toast";
 import { DateField } from "@/components/ui/Calendar";
-import { isValidEmail, isValidPhone } from "@/lib/validation";
+import { MAX_LEN, isValidEmail, isValidPhone } from "@/lib/validation";
 import { JERSEY_SIZES } from "@/lib/registrationFields";
 import { registrationFeeAgorot } from "@/lib/fees";
 import type { RegisterContent } from "@/lib/types";
@@ -100,6 +100,10 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
 
   // Set by the embedded Stripe field so the form's submit can trigger the charge.
   const payRef = useRef<PayFn | null>(null);
+  // The card payment that already went through for this form. If saving the
+  // registration then fails (no signal, a server hiccup) and the family presses
+  // submit again, this payment is reused — the card is never charged twice.
+  const paidIntent = useRef<string | undefined>(undefined);
 
   const {
     register,
@@ -174,6 +178,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     setDone(false);
     setConsent(false);
     setPayError("");
+    paidIntent.current = undefined;
     clearSig();
     reset();
     setValue("dateSigned", todayISO());
@@ -192,13 +197,17 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     // registration with the (verified) PaymentIntent id.
     let paymentIntentId: string | undefined;
     if (card && stripeReady) {
-      if (!payRef.current) { setPayError(t.register.errors.generic); return; }
-      const r = await payRef.current({ email: values.email });
-      if (r.error || !r.paymentIntentId) {
-        setPayError(r.error || t.register.errors.generic);
-        return;
+      if (paidIntent.current) {
+        paymentIntentId = paidIntent.current;
+      } else {
+        if (!payRef.current) { setPayError(t.register.errors.generic); return; }
+        const r = await payRef.current({ email: values.email });
+        if (r.error || !r.paymentIntentId) {
+          setPayError(r.error || t.register.errors.generic);
+          return;
+        }
+        paymentIntentId = paidIntent.current = r.paymentIntentId;
       }
-      paymentIntentId = r.paymentIntentId;
     }
 
     const signature = canvasRef.current?.toDataURL("image/png");
@@ -319,10 +328,10 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
                 {/* Player */}
                 <FieldSet legend={f.sectionPlayer}>
                   <Field label={f.player} error={reqErr("playerName")} className="sm:col-span-2">
-                    <input {...register("playerName", { required: true })} className={inputCls(!!errors.playerName)} />
+                    <input {...register("playerName", { required: true })} maxLength={MAX_LEN.playerName} autoComplete="name" className={inputCls(!!errors.playerName)} />
                   </Field>
                   <Field label={f.idNumber} error={reqErr("idNumber")}>
-                    <input dir="ltr" {...register("idNumber", { required: true })} className={inputCls(!!errors.idNumber)} />
+                    <input dir="ltr" {...register("idNumber", { required: true })} maxLength={MAX_LEN.idNumber} className={inputCls(!!errors.idNumber)} />
                   </Field>
                   <Field label={f.birthDate} error={reqErr("birthDate")}>
                     <Controller
@@ -335,7 +344,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
                     />
                   </Field>
                   <Field label={f.phonePlayer} error={phoneErr("phonePlayer")}>
-                    <input type="tel" dir="ltr" {...register("phonePlayer", { required: true, validate: isValidPhone })} className={inputCls(!!errors.phonePlayer)} />
+                    <input type="tel" dir="ltr" {...register("phonePlayer", { required: true, validate: isValidPhone })} maxLength={MAX_LEN.phonePlayer} autoComplete="tel" className={inputCls(!!errors.phonePlayer)} />
                   </Field>
                   <Field label={f.jerseySize} error={reqErr("jerseySize")}>
                     <select {...register("jerseySize", { required: true })} className={selectCls}>
@@ -350,16 +359,16 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
                 {/* Parents */}
                 <FieldSet legend={f.sectionParents}>
                   <Field label={f.father} error={reqErr("fatherName")}>
-                    <input {...register("fatherName", { required: true })} className={inputCls(!!errors.fatherName)} />
+                    <input {...register("fatherName", { required: true })} maxLength={MAX_LEN.fatherName} className={inputCls(!!errors.fatherName)} />
                   </Field>
                   <Field label={f.mother} error={reqErr("motherName")}>
-                    <input {...register("motherName", { required: true })} className={inputCls(!!errors.motherName)} />
+                    <input {...register("motherName", { required: true })} maxLength={MAX_LEN.motherName} className={inputCls(!!errors.motherName)} />
                   </Field>
                   <Field label={f.phoneFather} error={phoneErr("phoneFather")}>
-                    <input type="tel" dir="ltr" {...register("phoneFather", { required: true, validate: isValidPhone })} className={inputCls(!!errors.phoneFather)} />
+                    <input type="tel" dir="ltr" {...register("phoneFather", { required: true, validate: isValidPhone })} maxLength={MAX_LEN.phoneFather} autoComplete="tel" className={inputCls(!!errors.phoneFather)} />
                   </Field>
                   <Field label={f.phoneMother} error={phoneErr("phoneMother")}>
-                    <input type="tel" dir="ltr" {...register("phoneMother", { required: true, validate: isValidPhone })} className={inputCls(!!errors.phoneMother)} />
+                    <input type="tel" dir="ltr" {...register("phoneMother", { required: true, validate: isValidPhone })} maxLength={MAX_LEN.phoneMother} autoComplete="tel" className={inputCls(!!errors.phoneMother)} />
                   </Field>
                 </FieldSet>
 
@@ -370,16 +379,16 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
                     error={errors.email && (errors.email.type === "required" ? t.register.errors.required : t.register.errors.email)}
                     className="sm:col-span-2"
                   >
-                    <input type="email" dir="ltr" {...register("email", { required: true, validate: (v) => isValidEmail(v) })} className={inputCls(!!errors.email)} />
+                    <input type="email" dir="ltr" {...register("email", { required: true, validate: (v) => isValidEmail(v) })} maxLength={MAX_LEN.email} autoComplete="email" className={inputCls(!!errors.email)} />
                   </Field>
                   <Field label={f.address} error={reqErr("address")} className="sm:col-span-2">
-                    <input {...register("address", { required: true })} className={inputCls(!!errors.address)} />
+                    <input {...register("address", { required: true })} maxLength={MAX_LEN.address} autoComplete="street-address" className={inputCls(!!errors.address)} />
                   </Field>
                   <Field label={f.school} error={reqErr("school")}>
-                    <input {...register("school", { required: true })} className={inputCls(!!errors.school)} />
+                    <input {...register("school", { required: true })} maxLength={MAX_LEN.school} className={inputCls(!!errors.school)} />
                   </Field>
                   <Field label={f.grade} error={reqErr("classGrade")}>
-                    <input {...register("classGrade", { required: true })} className={inputCls(!!errors.classGrade)} />
+                    <input {...register("classGrade", { required: true })} maxLength={MAX_LEN.classGrade} className={inputCls(!!errors.classGrade)} />
                   </Field>
                 </FieldSet>
 
@@ -425,7 +434,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
                 {/* Declaration & signature */}
                 <FieldSet legend={f.sectionSign}>
                   <Field label={f.guardian} error={reqErr("guardianName")}>
-                    <input {...register("guardianName", { required: true })} className={inputCls(!!errors.guardianName)} />
+                    <input {...register("guardianName", { required: true })} maxLength={MAX_LEN.guardianName} className={inputCls(!!errors.guardianName)} />
                   </Field>
                   <Field label={f.date} error={reqErr("dateSigned")}>
                     <Controller
