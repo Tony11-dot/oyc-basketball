@@ -9,7 +9,8 @@ import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useToast } from "@/components/ui/Toast";
 import { DateField } from "@/components/ui/Calendar";
 import { isValidEmail, isValidPhone } from "@/lib/validation";
-import { JERSEY_SIZES, FEE_AGOROT } from "@/lib/registrationFields";
+import { JERSEY_SIZES } from "@/lib/registrationFields";
+import { registrationFeeAgorot } from "@/lib/fees";
 import type { RegisterContent } from "@/lib/types";
 import { SectionBg } from "./SectionBg";
 import { cn } from "@/lib/cn";
@@ -59,7 +60,7 @@ const toDisplayDate = (iso: string) => {
 // the embedded Payment Element can render inside the form.
 export function Register({ bg, content }: { bg?: string; content?: RegisterContent }) {
   // Card total from the admin-set fee (whole shekels → agorot), else the default.
-  const amount = content?.feeAmount && content.feeAmount > 0 ? Math.round(content.feeAmount * 100) : FEE_AGOROT;
+  const amount = registrationFeeAgorot(content?.feeAmount);
   if (stripePromise) {
     return (
       <Elements
@@ -510,7 +511,7 @@ function StripePaymentField({ payRef, onChange }: { payRef: PayRef; onChange: ()
     const res = await fetch("/api/payments/intent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ amount: FEE_AGOROT, email }),
+      body: JSON.stringify({ email }),
     });
     if (!res.ok) return { error: "payment_unavailable" };
     const { clientSecret } = await res.json();

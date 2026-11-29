@@ -18,6 +18,7 @@ import { dictText, editableTextKeys } from "@/lib/i18n/dictionary";
 import type { Block, BlocksPosition, GalleryImage, HistoricSection, Highlight, Localized, Person, RegisterContent, SiteContent, TextStyle } from "@/lib/types";
 import { STYLE_KEYS } from "@/lib/textStyle";
 import { cn } from "@/lib/cn";
+import { DEFAULT_FEE } from "@/lib/fees";
 
 type Tab = "hero" | "menu" | "teams" | "games" | "highlights" | "gallery" | "historic" | "staff" | "volunteers" | "register" | "blocks" | "footer" | "backgrounds";
 
@@ -344,7 +345,7 @@ export default function ContentAdmin() {
                     type="number"
                     min={0}
                     dir="ltr"
-                    value={r.feeAmount ?? 3530}
+                    value={r.feeAmount ?? DEFAULT_FEE}
                     onChange={(e) => setRegister({ feeAmount: Number(e.target.value) })}
                     className={cn(plainInput, "max-w-40")}
                   />

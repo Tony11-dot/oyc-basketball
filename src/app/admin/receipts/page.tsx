@@ -6,7 +6,7 @@ import { PlayerPicker } from "@/components/admin/PlayerPicker";
 import { useSelection, SelectModeToggle, SelectionBar, BulkActionButton, SelectDot } from "@/components/admin/EntityList";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
-import { DEFAULT_FEE } from "@/lib/fees";
+import { registrationFee } from "@/lib/fees";
 import type { Localized, Player, Receipt, ReceiptMethod, SiteContent, Team } from "@/lib/types";
 
 const input =
@@ -52,7 +52,7 @@ export default function ReceiptsAdmin() {
     });
   }, []);
 
-  const defaultFee = content?.register?.feeAmount || DEFAULT_FEE;
+  const defaultFee = registrationFee(content?.register?.feeAmount);
   const player = playerId ? players.find((p) => p.id === playerId) ?? null : null;
 
   // Selecting a player prefills the amount with their remaining balance

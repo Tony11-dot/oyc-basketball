@@ -1,4 +1,5 @@
-import { createPaymentIntent, FEE_AGOROT, PaymentNotConfiguredError, PAYMENTS_ENABLED } from "@/lib/payments";
+import { createPaymentIntent, PaymentNotConfiguredError, PAYMENTS_ENABLED } from "@/lib/payments";
+import { registrationFeeAgorot } from "@/lib/fees";
 import { getContent } from "@/lib/db";
 
 // POST — create a Stripe PaymentIntent for the embedded Payment Element.
@@ -17,8 +18,7 @@ export async function POST(request: Request) {
   }
   try {
     const content = await getContent();
-    const fee = content.register?.feeAmount;
-    const amount = fee && fee > 0 ? Math.round(fee * 100) : FEE_AGOROT;
+    const amount = registrationFeeAgorot(content.register?.feeAmount);
     const { clientSecret } = await createPaymentIntent(amount, body.email);
     return Response.json({ clientSecret });
   } catch (e) {
