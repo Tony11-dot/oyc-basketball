@@ -1,4 +1,6 @@
-import { updateRegistrations } from "@/lib/db";
+import { getContent, updateRegistrations } from "@/lib/db";
+import { registrationFeeAgorot } from "@/lib/fees";
+import { CURRENCY } from "@/lib/registrationFields";
 import { PAYMENT_PROVIDER } from "@/lib/payments";
 
 // Stripe webhook — marks a registration paid once its checkout completes.
@@ -29,10 +31,18 @@ export async function POST(request: Request) {
     return Response.json({ error: "bad signature" }, { status: 400 });
   }
 
-  if (event.type === "checkout.session.completed") {
+  if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
     const session = event.data.object as import("stripe").Stripe.Checkout.Session;
     const regId = session.metadata?.registrationId;
-    if (regId) {
+    // Only money that has really arrived, in full, marks a registration paid: a
+    // session that was completed but not yet paid, or paid for a smaller amount,
+    // leaves it unpaid for the club to look at.
+    const expected = registrationFeeAgorot((await getContent()).register?.feeAmount);
+    const paidInFull =
+      session.payment_status === "paid" &&
+      (session.amount_total ?? 0) >= expected &&
+      session.currency === CURRENCY.toLowerCase();
+    if (regId && paidInFull) {
       await updateRegistrations((list) =>
         list.map((r) => (r.id === regId ? { ...r, paymentStatus: "paid", paymentRef: session.id } : r)),
       );
