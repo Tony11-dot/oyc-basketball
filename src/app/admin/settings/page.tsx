@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
+import { MIN_ADMIN_PASSWORD } from "@/lib/validation";
 
 const inputCls =
   "h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10";
@@ -19,7 +20,7 @@ export default function SettingsPage() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (next.length < 4) return toast.error(t.admin.settings.tooShort);
+    if (next.length < MIN_ADMIN_PASSWORD) return toast.error(t.admin.settings.tooShort);
     if (next !== confirm) return toast.error(t.admin.settings.mismatch);
     setSaving(true);
     try {

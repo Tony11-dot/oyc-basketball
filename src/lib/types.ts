@@ -10,6 +10,8 @@ export type RegistrationStatus = "new" | "signed" | "archived";
 export interface AdminSettings {
   passwordSalt?: string;
   passwordHash?: string;
+  /** Raised every time the password changes; admin sessions from before are then refused. */
+  sessionEpoch?: number;
 }
 
 /**

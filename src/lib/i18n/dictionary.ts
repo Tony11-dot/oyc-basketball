@@ -455,7 +455,7 @@ export const dictionaries: Record<Locale, Dict> = {
         save: "تحديث كلمة المرور",
         saved: "تم تحديث كلمة المرور",
         mismatch: "كلمتا المرور غير متطابقتين",
-        tooShort: "كلمة المرور قصيرة جداً (٤ أحرف على الأقل)",
+        tooShort: "كلمة المرور قصيرة جداً (١٠ أحرف على الأقل)",
         wrongCurrent: "كلمة المرور الحالية غير صحيحة",
       },
       login: {
@@ -775,7 +775,7 @@ export const dictionaries: Record<Locale, Dict> = {
         save: "עדכון סיסמה",
         saved: "הסיסמה עודכנה",
         mismatch: "הסיסמאות אינן תואמות",
-        tooShort: "הסיסמה קצרה מדי (לפחות 4 תווים)",
+        tooShort: "הסיסמה קצרה מדי (לפחות 10 תווים)",
         wrongCurrent: "הסיסמה הנוכחית שגויה",
       },
       login: {
@@ -1095,7 +1095,7 @@ export const dictionaries: Record<Locale, Dict> = {
         save: "Update password",
         saved: "Password updated",
         mismatch: "Passwords don't match",
-        tooShort: "Password too short (at least 4 characters)",
+        tooShort: "Password too short (at least 10 characters)",
         wrongCurrent: "Current password is incorrect",
       },
       login: {

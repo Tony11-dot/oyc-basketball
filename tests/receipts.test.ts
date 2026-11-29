@@ -10,7 +10,7 @@ const issue = (body: unknown) => issueReceipt(jsonRequest(body));
 const paid = async () => (await getPlayers()).find((p) => p.id === "p1")?.paidAmount;
 
 beforeEach(async () => {
-  signInAsAdmin();
+  await signInAsAdmin();
   await updateReceipts(() => []);
   await updatePlayers(() => [{ id: "p1", name: L, paidAmount: 100 }]);
 });

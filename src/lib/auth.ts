@@ -3,17 +3,25 @@
 // ADMIN_PASSWORD env var is used.
 import "server-only";
 import { cookies } from "next/headers";
-import { scryptSync, randomBytes, timingSafeEqual } from "crypto";
+import { scryptSync, randomBytes, timingSafeEqual, createHash } from "crypto";
 import { getSettings, updateSettings } from "./db";
+import { createSession, readSession, sessionCookieOptions } from "./session";
 
 export const SESSION_COOKIE = "oyc_admin";
+export const SESSION_SECONDS = 60 * 60 * 8; // 8 hours
 // No fallbacks: this repo is public, so a default written here is a password
 // anyone can read. Unset means that way in stays closed.
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "";
-const SESSION_TOKEN = process.env.ADMIN_TOKEN || "";
 
 function hash(password: string, salt: string): string {
   return scryptSync(password, salt, 64).toString("hex");
+}
+
+/** Compare two strings without leaking, through timing, how much of them matched. */
+function sameText(a: string, b: string): boolean {
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb);
 }
 
 /** Verify a password. The ADMIN_PASSWORD env value is ALWAYS accepted as a
@@ -21,30 +29,43 @@ function hash(password: string, salt: string): string {
  * an in-app password was previously stored. Otherwise the stored (salted+hashed)
  * password is checked, falling back to the env value when none is set. */
 export async function checkPassword(password: string): Promise<boolean> {
-  if (ADMIN_PASSWORD !== "" && password === ADMIN_PASSWORD) return true;
+  if (ADMIN_PASSWORD !== "" && sameText(password, ADMIN_PASSWORD)) return true;
   const s = await getSettings();
   if (s.passwordSalt && s.passwordHash) {
     const candidate = Buffer.from(hash(password, s.passwordSalt), "hex");
     const stored = Buffer.from(s.passwordHash, "hex");
     return candidate.length === stored.length && timingSafeEqual(candidate, stored);
   }
-  return ADMIN_PASSWORD !== "" && password === ADMIN_PASSWORD;
+  return false;
 }
 
-/** Set a new admin password (stored salted + hashed). */
+/** Set a new admin password (stored salted + hashed). Every session signed in
+ * before this moment stops working (the epoch moves on). */
 export async function setPassword(next: string): Promise<void> {
   const salt = randomBytes(16).toString("hex");
   const passwordHash = hash(next, salt);
-  await updateSettings((cur) => ({ ...cur, passwordSalt: salt, passwordHash }));
+  await updateSettings((cur) => ({ ...cur, passwordSalt: salt, passwordHash, sessionEpoch: (cur.sessionEpoch ?? 0) + 1 }));
 }
 
-export function sessionToken(): string {
-  if (SESSION_TOKEN === "") throw new Error("ADMIN_TOKEN is not set");
-  return SESSION_TOKEN;
+/** A new admin session value, or null when ADMIN_TOKEN is not set. */
+export async function createAdminSession(): Promise<string | null> {
+  const { sessionEpoch = 0 } = await getSettings();
+  return createSession("admin", `admin:${sessionEpoch}`, SESSION_SECONDS);
 }
 
-/** True when the request carries a valid admin session cookie (async in Next 16). */
+/** Sign the request in: set the session cookie. Returns false when sessions are not configured. */
+export async function startAdminSession(): Promise<boolean> {
+  const value = await createAdminSession();
+  if (!value) return false;
+  (await cookies()).set(SESSION_COOKIE, value, sessionCookieOptions(SESSION_SECONDS));
+  return true;
+}
+
+/** True when the request carries a valid, unexpired admin session cookie (async in Next 16). */
 export async function isAuthed(): Promise<boolean> {
-  const store = await cookies();
-  return SESSION_TOKEN !== "" && store.get(SESSION_COOKIE)?.value === SESSION_TOKEN;
+  const value = (await cookies()).get(SESSION_COOKIE)?.value;
+  const subject = readSession("admin", value);
+  if (!subject) return false;
+  const { sessionEpoch = 0 } = await getSettings();
+  return subject === `admin:${sessionEpoch}`;
 }

@@ -18,7 +18,7 @@ describe("requireAdmin", () => {
   });
 
   it("returns null for a valid admin session", async () => {
-    signInAsAdmin();
+    await signInAsAdmin();
     expect(await requireAdmin()).toBeNull();
   });
 });

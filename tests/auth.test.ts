@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { SESSION_COOKIE, checkPassword, isAuthed, sessionToken, setPassword } from "@/lib/auth";
+import { SESSION_COOKIE, checkPassword, createAdminSession, isAuthed, setPassword } from "@/lib/auth";
 import { updateSettings } from "@/lib/db";
 import { jar, signOut } from "./support/helpers";
 
@@ -36,11 +36,32 @@ describe("admin password", () => {
 });
 
 describe("admin session", () => {
-  it("is signed in only with the exact session token", async () => {
+  it("is signed in only with a session the server itself signed", async () => {
     expect(await isAuthed()).toBe(false);
     jar.set(SESSION_COOKIE, "guess");
     expect(await isAuthed()).toBe(false);
-    jar.set(SESSION_COOKIE, sessionToken());
+    jar.set(SESSION_COOKIE, process.env.ADMIN_TOKEN!); // the old cookie: the bare token
+    expect(await isAuthed()).toBe(false);
+    jar.set(SESSION_COOKIE, (await createAdminSession())!);
     expect(await isAuthed()).toBe(true);
+  });
+
+  it("stops working when the password is changed", async () => {
+    jar.set(SESSION_COOKIE, (await createAdminSession())!);
+    expect(await isAuthed()).toBe(true);
+    await setPassword("a-brand-new-password");
+    expect(await isAuthed()).toBe(false);
+    jar.set(SESSION_COOKIE, (await createAdminSession())!);
+    expect(await isAuthed()).toBe(true);
+  });
+
+  it("cannot be created at all when ADMIN_TOKEN is not set", async () => {
+    const token = process.env.ADMIN_TOKEN;
+    delete process.env.ADMIN_TOKEN;
+    try {
+      expect(await createAdminSession()).toBeNull();
+    } finally {
+      process.env.ADMIN_TOKEN = token;
+    }
   });
 });
