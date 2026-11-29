@@ -1,5 +1,5 @@
 import { updateHighlights } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { localizedWith } from "@/lib/api";
 import type { Highlight } from "@/lib/types";
 
@@ -8,9 +8,8 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   let body: Record<string, unknown>;
   try {
@@ -44,9 +43,8 @@ export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   let found = false;
   await updateHighlights((list) => {

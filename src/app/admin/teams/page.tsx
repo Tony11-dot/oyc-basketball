@@ -7,7 +7,8 @@ import { ImageUpload } from "@/components/admin/ImageUpload";
 import { ImagePositioner } from "@/components/admin/ImagePositioner";
 import { ViewToggle, Thumb, TapChevron, AutosaveBar, DetailPanel, useSelection, SelectModeToggle, SelectionBar, BulkActionButton, SelectDot, type ViewMode } from "@/components/admin/EntityList";
 import { MatchFields } from "@/components/admin/MatchFields";
-import { PaymentEditor, DEFAULT_FEE } from "@/components/admin/PaymentEditor";
+import { PaymentEditor } from "@/components/admin/PaymentEditor";
+import { registrationFee } from "@/lib/fees";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
@@ -33,7 +34,7 @@ export default function TeamsAdmin() {
   const [loaded, setLoaded] = useState(false);
   // Club default fee (admin → Content → Register), used whenever a player has
   // no explicit fee override — keeps every price display in sync with it.
-  const defaultFee = content?.register?.feeAmount || DEFAULT_FEE;
+  const defaultFee = registrationFee(content?.register?.feeAmount);
   const [view, setView] = useState<ViewMode>("grid");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [tab, setTab] = useState<TeamTab>("settings");

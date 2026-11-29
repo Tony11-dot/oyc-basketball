@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { getReceipts, updateReceipts, updatePlayers } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import type { Receipt, ReceiptMethod } from "@/lib/types";
 
 const METHODS: ReceiptMethod[] = ["نقدا", "شيكات", "بطاقة اعتماد", "تحويل بنكي", "أمر دائم"];
@@ -8,9 +8,8 @@ const METHODS: ReceiptMethod[] = ["نقدا", "شيكات", "بطاقة اعتم
 // GET — list receipts, newest first (admin only; they contain payment info).
 // Optional ?playerId= narrows to one player's receipt history.
 export async function GET(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const playerId = new URL(request.url).searchParams.get("playerId");
   let receipts = (await getReceipts()).slice().sort((a, b) => b.number - a.number);
   if (playerId) receipts = receipts.filter((r) => r.playerId === playerId);
@@ -19,9 +18,8 @@ export async function GET(request: Request) {
 
 // POST — issue a new receipt (admin only). Assigns the next sequential number.
 export async function POST(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   let body: Record<string, unknown>;
   try {
     body = await request.json();

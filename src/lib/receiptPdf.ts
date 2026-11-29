@@ -7,6 +7,7 @@ import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { Receipt } from "./types";
 import { drawLine, hasHebrew, measure, toVisual, drawGlyphs } from "./pdfArabic";
+import { CLUB_AR, CITY_AR, formatPdfDate, pdfAssets } from "./pdfAssets";
 
 // Brand palette — navy + a warm brand red, matching the site.
 const NAVY = rgb(0.05, 0.13, 0.31);
@@ -17,40 +18,6 @@ const SOFT = rgb(0.96, 0.97, 0.99);
 const BRAND = rgb(0.86, 0.28, 0.31);
 const WHITE = rgb(1, 1, 1);
 
-const CLUB_AR = "النادي الأرثوذكسي لكرة السلة";
-const CITY_AR = "الناصرة";
-
-let _font: Uint8Array | null = null;
-let _hebFont: Uint8Array | null = null;
-let _logo: Uint8Array | null = null;
-
-async function fetchBin(baseUrl: string, p: string): Promise<Uint8Array> {
-  const res = await fetch(new URL(p, baseUrl));
-  if (!res.ok) throw new Error(`fetch ${p} failed: ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
-
-async function assets(baseUrl: string) {
-  if (!_font) _font = await fetchBin(baseUrl, "/forms/Amiri-Regular.ttf");
-  // Amiri has no Hebrew glyphs — a payer name typed in Hebrew falls back to
-  // Noto Sans Hebrew (missing file just means boxes, never a failure).
-  if (!_hebFont) {
-    try {
-      _hebFont = await fetchBin(baseUrl, "/forms/NotoSansHebrew-Regular.ttf");
-    } catch {
-      _hebFont = new Uint8Array();
-    }
-  }
-  if (!_logo) {
-    try {
-      _logo = await fetchBin(baseUrl, "/logo.png");
-    } catch {
-      _logo = new Uint8Array();
-    }
-  }
-  return { font: _font, hebFont: _hebFont, logo: _logo };
-}
-
 const METHOD_LABEL: Record<string, string> = {
   "نقدا": "نقدًا",
   "شيكات": "شيكات",
@@ -59,15 +26,9 @@ const METHOD_LABEL: Record<string, string> = {
   "أمر دائم": "أمر دائم",
 };
 
-function formatDate(iso: string): string {
-  const d = new Date(iso);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
-}
-
 /** Render a single receipt to flat PDF bytes. */
 export async function buildReceiptPdf(baseUrl: string, receipt: Receipt): Promise<Uint8Array> {
-  const { font: fontBytes, hebFont: hebBytes, logo } = await assets(baseUrl);
+  const { font: fontBytes, hebFont: hebBytes, logo } = await pdfAssets(baseUrl);
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(fontBytes, { subset: false });
@@ -120,7 +81,7 @@ export async function buildReceiptPdf(baseUrl: string, receipt: Receipt): Promis
   // ---- Receipt no + date row ------------------------------------------------
   let y = pillY - 34;
   const numAr = `رقم الوصل: ${receipt.number}`;
-  const dateAr = `التاريخ: ${formatDate(receipt.createdAt)}`;
+  const dateAr = `التاريخ: ${formatPdfDate(receipt.createdAt)}`;
   drawLine(page, font, numAr, { x: left, y, size: 11, color: MUTED, boxWidth: contentW, align: "end" });
   drawLine(page, font, dateAr, { x: left, y, size: 11, color: MUTED, boxWidth: contentW, align: "start" });
 

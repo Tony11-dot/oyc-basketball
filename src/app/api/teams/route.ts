@@ -1,12 +1,14 @@
 import { randomUUID } from "crypto";
 import { getTeams, updateTeams } from "@/lib/db";
 import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { localized, parseMatches, strList } from "@/lib/api";
 import type { Team } from "@/lib/types";
 
-// GET — list teams. Public callers get enabled ones sorted; admin passes ?all=1.
+// GET — list teams. Public callers get enabled ones sorted; an admin passes ?all=1
+// to include teams hidden from the site (for anyone else the flag is ignored).
 export async function GET(request: Request) {
-  const all = new URL(request.url).searchParams.get("all") === "1";
+  const all = new URL(request.url).searchParams.get("all") === "1" && (await isAuthed());
   const teams = (await getTeams()).slice().sort((a, b) => a.order - b.order);
   const visible = all ? teams : teams.filter((t) => t.enabled);
   return Response.json({ teams: visible });
@@ -16,9 +18,8 @@ export async function GET(request: Request) {
 // client-generated id so autosave can retry safely without ids ever changing;
 // posting the same id twice updates instead of duplicating.
 export async function POST(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   let body: Record<string, unknown>;
   try {
     body = await request.json();

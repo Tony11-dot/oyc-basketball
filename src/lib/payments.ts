@@ -10,12 +10,13 @@
 // We never collect or store raw card numbers ourselves (PCI scope) — each branch
 // returns a hosted/redirect URL where the customer enters their card securely.
 import "server-only";
-import { FEE_AGOROT, CURRENCY } from "./registrationFields";
+import { CURRENCY } from "./registrationFields";
+import { FEE_AGOROT, registrationFeeAgorot } from "./fees";
 import { getContent } from "./db";
 
 export const PAYMENT_PROVIDER = process.env.PAYMENT_PROVIDER ?? "";
 export const PAYMENTS_ENABLED = PAYMENT_PROVIDER !== "";
-export { FEE_AGOROT, CURRENCY };
+export { CURRENCY };
 
 export interface CheckoutRequest {
   registrationId: string;
@@ -78,9 +79,7 @@ export async function verifyPaymentIntent(id: string): Promise<{ paid: boolean }
     const stripe = new Stripe(key);
     const intent = await stripe.paymentIntents.retrieve(id);
     // Expected fee comes from the admin-set amount (falls back to the default).
-    const content = await getContent();
-    const fee = content.register?.feeAmount;
-    const expected = fee && fee > 0 ? Math.round(fee * 100) : FEE_AGOROT;
+    const expected = registrationFeeAgorot((await getContent()).register?.feeAmount);
     const paid =
       intent.status === "succeeded" &&
       intent.amount >= expected &&

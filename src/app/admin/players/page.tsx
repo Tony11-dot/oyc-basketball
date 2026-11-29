@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { DateField } from "@/components/ui/Calendar";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
-import { DEFAULT_FEE } from "@/lib/fees";
+import { registrationFee } from "@/lib/fees";
 import type { Localized, Player, SiteContent } from "@/lib/types";
 
 const emptyLoc = (): Localized => ({ ar: "", he: "", en: "" });
@@ -35,7 +35,7 @@ export default function PlayersAdmin() {
   const sel = useSelection();
   // Club default fee (admin → Content → Register) — used only to prefill a new
   // receipt's amount with the player's remaining balance.
-  const defaultFee = content?.register?.feeAmount || DEFAULT_FEE;
+  const defaultFee = registrationFee(content?.register?.feeAmount);
 
   useEffect(() => {
     Promise.all([

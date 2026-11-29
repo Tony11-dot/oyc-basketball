@@ -1,5 +1,5 @@
 import { getContent, updateContent } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import type { SiteContent } from "@/lib/types";
 
 // GET — public site content.
@@ -11,9 +11,8 @@ export async function GET() {
 // PATCH — update site content (admin only). Accepts a partial { hero?, footer? }
 // and shallow-merges each provided section over the current value.
 export async function PATCH(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   let body: Partial<SiteContent>;
   try {
     body = await request.json();

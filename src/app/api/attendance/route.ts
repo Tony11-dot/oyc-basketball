@@ -1,15 +1,18 @@
 import { randomUUID } from "crypto";
 import { getAttendance, getTeams, updateAttendance } from "@/lib/db";
 import { isAuthed } from "@/lib/auth";
+import { unauthorized } from "@/lib/guard";
 import { getCurrentCoach } from "@/lib/coachAuth";
 import type { AttendanceRecord, AttendanceStatus } from "@/lib/types";
 
-// Coerce a raw statuses object into a clean {playerId: "present"|"absent"} map.
-function parseStatuses(v: unknown): Record<string, AttendanceStatus> {
+// Coerce a raw statuses object into a clean {playerId: "present"|"absent"} map
+// of the team's own players (anything else sent is dropped).
+function parseStatuses(v: unknown, playerIds: string[]): Record<string, AttendanceStatus> {
   const out: Record<string, AttendanceStatus> = {};
+  const roster = new Set(playerIds);
   if (v && typeof v === "object") {
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-      if (val === "present" || val === "absent") out[k] = val;
+      if (roster.has(k) && (val === "present" || val === "absent")) out[k] = val;
     }
   }
   return out;
@@ -21,7 +24,7 @@ export async function GET(request: Request) {
   const admin = await isAuthed();
   const coach = admin ? null : await getCurrentCoach();
   if (!admin && !coach) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
   }
 
   const params = new URL(request.url).searchParams;
@@ -46,7 +49,7 @@ export async function POST(request: Request) {
   const admin = await isAuthed();
   const coach = admin ? null : await getCurrentCoach();
   if (!admin && !coach) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
+    return unauthorized();
   }
 
   let body: Record<string, unknown>;
@@ -69,7 +72,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Not your team" }, { status: 403 });
   }
 
-  const statuses = parseStatuses(body.statuses);
+  const statuses = parseStatuses(body.statuses, team.playerIds);
   const now = new Date().toISOString();
   const coachId = coach ? coach.id : typeof body.coachId === "string" ? body.coachId : undefined;
 

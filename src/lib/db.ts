@@ -3,31 +3,59 @@
 // Everything goes through these helpers so the backend stays swappable.
 import "server-only";
 import { promises as fs } from "fs";
+import { randomUUID } from "crypto";
 import path from "path";
+import { DATA_DIR } from "./dataDir";
+import { redis, useRedis } from "./redis";
 import type { AdminSettings, AttendanceRecord, Coach, Highlight, Player, Receipt, Registration, SiteContent, Team } from "./types";
 import { demoCoaches, demoGallery, demoHighlights, demoPlayers, demoStaff, demoTeams, demoVolunteers } from "./demoData";
 import { currentIbbaLink } from "./ibbaLeagues";
 import { seedAttendance, seedCoaches, seedHighlights, seedPlayers, seedReceipts, seedRegistrations, seedTeams, seedContent } from "./seed";
 
-const useRedis = !!process.env.KV_REST_API_URL && !!process.env.KV_REST_API_TOKEN;
-
-type RedisClient = import("@upstash/redis").Redis;
-let _redis: RedisClient | null = null;
-async function redis(): Promise<RedisClient> {
-  if (_redis) return _redis;
-  const { Redis } = await import("@upstash/redis");
-  _redis = new Redis({
-    url: process.env.KV_REST_API_URL!,
-    token: process.env.KV_REST_API_TOKEN!,
-  });
-  return _redis;
-}
-
-// Local-dev file storage (only used when Redis isn't configured).
-const DATA_DIR = process.env.VERCEL ? "/tmp/oyc-data" : path.join(process.cwd(), "data");
+// Local-dev file storage (only used when Redis isn't configured): see ./dataDir.
 
 // Serialise writes per-key to avoid lost updates within a single instance.
 const locks = new Map<string, Promise<unknown>>();
+
+// Every write reads the whole list, changes it and writes it all back. On Vercel
+// two instances can do that at the same moment (two families registering at once)
+// and one write would silently replace the other. So with Redis a short-lived
+// lock key is taken across instances as well. It is best effort on purpose: if the
+// lock cannot be taken in time (or Redis misbehaves) the write goes ahead without
+// it: a save that goes ahead is better than one that is refused.
+const LOCK_TTL_SECONDS = 15;
+const LOCK_WAIT_MS = 6000;
+const RELEASE_IF_MINE =
+  "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
+
+async function acquireRemoteLock(key: string): Promise<(() => Promise<void>) | null> {
+  if (!useRedis) return null;
+  const lockKey = `lock:${key}`;
+  const token = randomUUID();
+  try {
+    const r = await redis();
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    let delay = 25;
+    for (;;) {
+      const got = await r.set(lockKey, token, { nx: true, ex: LOCK_TTL_SECONDS });
+      if (got) {
+        return async () => {
+          try {
+            await r.eval(RELEASE_IF_MINE, [lockKey], [token]);
+          } catch {
+            /* the lock expires by itself */
+          }
+        };
+      }
+      if (Date.now() >= deadline) return null;
+      await new Promise((res) => setTimeout(res, delay + Math.random() * delay));
+      delay = Math.min(delay * 2, 400);
+    }
+  } catch (e) {
+    console.error("[db] lock failed, writing without it:", e);
+    return null;
+  }
+}
 
 // ---- Sample-data purge --------------------------------------------------------
 // Earlier versions seeded sample teams/players/coaches/etc. into a fresh
@@ -144,12 +172,14 @@ async function mutate<T>(key: string, fn: (current: T) => T | Promise<T>, fallba
   const next = new Promise<void>((r) => (release = r));
   locks.set(key, prev.then(() => next));
   await prev;
+  const unlock = await acquireRemoteLock(key);
   try {
     const current = await read<T>(key, fallback);
     const updated = await fn(current);
     await write(key, updated);
     return updated;
   } finally {
+    await unlock?.();
     release();
   }
 }

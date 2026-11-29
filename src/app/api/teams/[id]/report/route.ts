@@ -1,16 +1,15 @@
 import { getPlayers, getTeams, getContent } from "@/lib/db";
-import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { buildTeamReportPdf } from "@/lib/teamReportPdf";
-import { DEFAULT_FEE } from "@/lib/fees";
+import { registrationFee } from "@/lib/fees";
 
 // GET — generate + stream the team finances report PDF (admin only).
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   const { id } = await params;
   const [teams, players, content] = await Promise.all([getTeams(), getPlayers(), getContent()]);
   const team = teams.find((t) => t.id === id);
@@ -20,7 +19,7 @@ export async function GET(
     .map((pid) => players.find((p) => p.id === pid))
     .filter((p): p is NonNullable<typeof p> => p != null);
 
-  const defaultFee = content.register?.feeAmount || DEFAULT_FEE;
+  const defaultFee = registrationFee(content.register?.feeAmount);
   const baseUrl = new URL(request.url).origin;
   const bytes = await buildTeamReportPdf(baseUrl, team, roster, defaultFee);
 

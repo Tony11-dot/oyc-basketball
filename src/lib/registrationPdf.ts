@@ -11,8 +11,11 @@ import { promises as fs } from "fs";
 import path from "path";
 import { PDFDocument, PDFRef, rgb, type PDFForm, type PDFField, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import reshaper from "arabic-reshaper";
 import type { Registration } from "./types";
+import { resolveBlobToken } from "./blob";
+import { DATA_DIR } from "./dataDir";
+import { fetchBin, pdfAssets } from "./pdfAssets";
+import { drawGlyphs, hasArabic, hasHebrew, toVisual } from "./pdfArabic";
 import { JERSEY_SIZES, PAYMENT_VALUES, PDF_FIELD_MAP, SIGNATURE_FIELD, type RegistrationInput } from "./registrationFields";
 
 // Choice fields are rendered as a row of option boxes (like the paper form) with
@@ -22,69 +25,32 @@ const CHOICE_OPTIONS: Record<string, readonly string[]> = {
   payment_method: PAYMENT_VALUES,
 };
 
-// Mirror db.ts: ephemeral /tmp on Vercel, project ./data locally.
-const DATA_DIR = process.env.VERCEL ? "/tmp/oyc-data" : path.join(process.cwd(), "data");
 const formsDir = () => path.join(DATA_DIR, "forms");
 const localPath = (id: string) => path.join(formsDir(), `${id}.pdf`);
 
-function resolveBlobToken(): string | undefined {
-  if (process.env.BLOB_READ_WRITE_TOKEN) return process.env.BLOB_READ_WRITE_TOKEN;
-  for (const value of Object.values(process.env)) {
-    if (typeof value === "string" && value.startsWith("vercel_blob_rw_")) {
-      process.env.BLOB_READ_WRITE_TOKEN = value;
-      return value;
-    }
-  }
-  return undefined;
-}
-
 // ---- assets (fetched once from /public, cached in module scope) -------------
 let _template: Uint8Array | null = null;
-let _font: Uint8Array | null = null;
-async function fetchBin(baseUrl: string, p: string): Promise<Uint8Array> {
-  const res = await fetch(new URL(p, baseUrl));
-  if (!res.ok) throw new Error(`fetch ${p} failed: ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
-export async function getAssets(baseUrl: string): Promise<{ template: Uint8Array; font: Uint8Array }> {
+export async function getAssets(baseUrl: string): Promise<{ template: Uint8Array; font: Uint8Array; hebFont: Uint8Array }> {
   if (!_template) _template = await fetchBin(baseUrl, "/forms/registration-template.pdf");
-  if (!_font) _font = await fetchBin(baseUrl, "/forms/Amiri-Regular.ttf");
-  return { template: _template, font: _font };
-}
-
-// ---- Arabic shaping ---------------------------------------------------------
-const hasArabic = (s: string) => /[؀-ۿ]/.test(s);
-const LTR_RUN = /^[A-Za-z0-9@._+\-/:#&()]+$/;
-
-/** Reshape Arabic to presentation forms and reorder to visual RTL, keeping
- * embedded Latin/number runs left-to-right. */
-function toVisual(text: string): string {
-  const reshaped = reshaper.convertArabic(text);
-  const tokens = reshaped.match(/[A-Za-z0-9@._+\-/:#&()]+|\s+|[^A-Za-z0-9@._+\-/:#&()\s]/g) ?? [];
-  const placed = tokens.map((tk) => (LTR_RUN.test(tk) || /^\s+$/.test(tk) ? tk : [...tk].reverse().join("")));
-  return placed.reverse().join("");
+  const { font, hebFont } = await pdfAssets(baseUrl);
+  return { template: _template, font, hebFont };
 }
 
 interface Rect { x: number; y: number; width: number; height: number }
 
-type Rgb = ReturnType<typeof rgb>;
-
-// Draw an already-visual-ordered string one glyph at a time at explicit x
-// positions. This is essential for Arabic: drawing it as a single text run lets
-// the viewer (Apple Preview / Quick Look / pdfium) re-apply its own bidi and
-// mangle our pre-shaped text. Positioning each glyph individually locks the
-// visual order in every viewer.
-function drawGlyphs(page: PDFPage, font: PDFFont, visual: string, x: number, y: number, size: number, color: Rgb) {
-  let cx = x;
-  for (const ch of visual) {
-    page.drawText(ch, { x: cx, y, size, font, color });
-    cx += font.widthOfTextAtSize(ch, size);
-  }
+/** Drop characters a font has no glyph for (emoji, symbols), which would
+ * otherwise print as empty boxes on the official form. */
+function onlyDrawable(font: PDFFont, text: string): string {
+  const known = new Set(font.getCharacterSet());
+  return [...text].filter((ch) => /\s/.test(ch) || known.has(ch.codePointAt(0)!)).join("");
 }
 
-function drawValue(page: PDFPage, font: PDFFont, rect: Rect, value: string) {
-  const rtl = hasArabic(value);
-  const text = rtl ? toVisual(value) : value;
+function drawValue(page: PDFPage, fonts: { arabic: PDFFont; hebrew: PDFFont }, rect: Rect, value: string) {
+  // Amiri has no Hebrew letters, so a Hebrew value (and no Arabic) uses Noto Sans Hebrew.
+  const font = hasHebrew(value) && !hasArabic(value) ? fonts.hebrew : fonts.arabic;
+  const rtl = hasArabic(value) || hasHebrew(value);
+  const text = onlyDrawable(font, rtl ? toVisual(value) : value).trim();
+  if (!text) return;
   let size = 10;
   const maxW = rect.width - 6;
   while (size > 6 && font.widthOfTextAtSize(text, size) > maxW) size -= 0.5;
@@ -194,6 +160,7 @@ export async function fillRegistrationPdf(
   fontBytes: Uint8Array,
   data: RegistrationInput,
   signatureDataUrl?: string,
+  hebrewFontBytes?: Uint8Array,
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.load(template);
   pdfDoc.registerFontkit(fontkit);
@@ -201,6 +168,8 @@ export async function fillRegistrationPdf(
   // Apple CoreGraphics (Quick Look / Preview / Safari / iOS Mail), which the club
   // will use. Full embed is larger but renders everywhere.
   const font = await pdfDoc.embedFont(fontBytes, { subset: false });
+  // No Hebrew font supplied (or an empty one): Hebrew falls back to the Arabic font's boxes.
+  const hebFont = hebrewFontBytes && hebrewFontBytes.length > 0 ? await pdfDoc.embedFont(hebrewFontBytes, { subset: false }) : font;
   const form = pdfDoc.getForm();
   const page = pdfDoc.getPages()[0];
 
@@ -225,7 +194,7 @@ export async function fillRegistrationPdf(
             : undefined;
         drawChoiceBoxes(page, font, rect, options, value != null ? String(value) : "", choiceOpts);
       } else if (value != null && value !== "") {
-        drawValue(page, font, rect, String(value));
+        drawValue(page, { arabic: font, hebrew: hebFont }, rect, String(value));
       }
     } catch {
       /* keep going — one bad field shouldn't fail the whole fill */

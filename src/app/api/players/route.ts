@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { getPlayers, updatePlayers } from "@/lib/db";
 import { isAuthed } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guard";
 import { localized } from "@/lib/api";
 import { publicPlayer, type Player } from "@/lib/types";
 
@@ -16,9 +17,8 @@ export async function GET() {
 // client-generated id so autosave can retry safely without ids ever changing;
 // posting the same id twice updates instead of duplicating.
 export async function POST(request: Request) {
-  if (!(await isAuthed())) {
-    return Response.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const denied = await requireAdmin();
+  if (denied) return denied;
   let body: Record<string, unknown>;
   try {
     body = await request.json();

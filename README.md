@@ -30,8 +30,9 @@ npm start
 - **Highlights** — video reels that cycle horizontally "like a train" (uploaded
   videos autoplay muted/looping; YouTube/Instagram links are embedded)
 - **Gallery** — auto-advancing photo carousel
-- **Register** — name / last name / phone / email → opens a **DocuSign
-  PowerForm** (prefilled) to complete signing; the registration is recorded
+- **Register** — the official registration form filled in on the site with a
+  drawn signature; the filled PDF is stored and emailed, and a card payment can
+  be taken with Stripe
 - **Footer** — logo, address, contact, and an **Instagram** button →
   [oyc.nazareth](https://instagram.com/oyc.nazareth) (no opening hours)
 - Scroll progress bar, toasts, modals, hover/morph micro-interactions
@@ -83,23 +84,30 @@ src/
     seed.ts        default teams / players / highlights / content
     api.ts         shared API parsing helpers
     i18n/          dictionary (ar/he/en) + LanguageProvider
-    auth.ts        cookie session + changeable password
-    config.ts      docusignUrl() prefill helper
+    auth.ts        admin session + changeable password
+    guard.ts       requireAdmin(): the check every admin route starts with
+    fees.ts        the registration fee (one rule for server and browser)
+    payments.ts    Stripe card payment + verification
     validation.ts  shared form/API validation
+    registrationPdf.ts, receiptPdf.ts, teamReportPdf.ts, pdfAssets.ts, pdfArabic.ts
+                   the generated PDFs and what they share (fonts, Arabic shaping)
+    blob.ts, dataDir.ts, uploadTypes.ts   storage and upload rules, each in one place
+tests/             vitest unit + route tests (`npm test`)
+docs/              untangle decisions and audit fix logs
 data/              runtime JSON store (gitignored; reseeds from seed.ts)
 public/uploads/    uploaded images & videos (gitignored)
 ```
 
 ## Configuration
 
-| Var | Default | Purpose |
-| --- | --- | --- |
-| `ADMIN_PASSWORD` | `oyc-nazareth` | Admin login password |
-| `ADMIN_TOKEN` | `oyc-session-ok` | Session cookie value |
-| `NEXT_PUBLIC_DOCUSIGN_URL` | demo PowerForm | DocuSign PowerForm signing link |
-| `NEXT_PUBLIC_DOCUSIGN_ROLE` | `Member` | PowerForm recipient role (for prefill) |
-| `BLOB_READ_WRITE_TOKEN` | — | Vercel Blob (uploads in production) |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | — | Upstash Redis (data in production) |
+| Var | Purpose |
+| --- | --- |
+| `ADMIN_PASSWORD` | Admin login password (required — there is no built-in one) |
+| `ADMIN_TOKEN` | Admin session cookie value, a long random string (required) |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob (uploads and filled registration PDFs in production) |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Upstash Redis (data in production) |
+| `SMTP_*`, `MAIL_FROM`, `MAIL_TO` | Registration emails (see `.env.example`) |
+| `PAYMENT_PROVIDER`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Card payments (leave unset to take payment offline) |
 
 Locally, uploads fall back to `/public/uploads` and data to `/data` — no tokens
 needed.
@@ -107,5 +115,4 @@ needed.
 ## Next steps (drop-in replacements)
 - **Logo** (`src/components/ui/Logo.tsx`) — placeholder SVG wordmark; replace with
   the real OYC asset (drop it in `/public`).
-- **DocuSign** — paste the real PowerForm URL into `NEXT_PUBLIC_DOCUSIGN_URL`.
 - **Colors** — the club palette lives in `src/app/globals.css` (`@theme`).
