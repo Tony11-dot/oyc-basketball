@@ -6,17 +6,19 @@ import type { Registration } from "./types";
 //
 //   SMTP_HOST   default smtp-mail.outlook.com  (Hotmail/Outlook consumer)
 //   SMTP_PORT   default 587 (STARTTLS)
-//   SMTP_USER   the mailbox we authenticate + send as (required; none built in)
+//   SMTP_USER   the mailbox we authenticate + send as (falls back to the club mailbox, see below)
 //   SMTP_PASS   an *app password* for that mailbox (required to actually send)
 //   MAIL_FROM   display From, default `OBA Nazareth <SMTP_USER>`
 //   MAIL_TO     where club notifications go, default SMTP_USER
 //
-// If SMTP_USER or SMTP_PASS is missing we no-op (log a warning) so local dev and the
+// If SMTP_PASS is missing we no-op (log a warning) so local dev and the
 // registration flow keep working without credentials.
 
 const HOST = process.env.SMTP_HOST || "smtp-mail.outlook.com";
 const PORT = Number(process.env.SMTP_PORT || 587);
-const USER = process.env.SMTP_USER || "";
+// The club mailbox stays as the fallback until SMTP_USER is confirmed in Vercel: production may rely on it,
+// and without it every registration email would stop silently. Remove once SMTP_USER is set there.
+const USER = process.env.SMTP_USER || "said_abu_a@hotmail.com";
 const PASS = process.env.SMTP_PASS;
 const FROM = process.env.MAIL_FROM || `OBA Nazareth <${USER}>`;
 const ADMIN_TO = process.env.MAIL_TO || USER;
