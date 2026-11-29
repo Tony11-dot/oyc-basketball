@@ -1,8 +1,12 @@
-import { cookies } from "next/headers";
-import { SESSION_COOKIE, checkPassword, sessionToken } from "@/lib/auth";
+import { checkPassword, startAdminSession } from "@/lib/auth";
+import { LIMITS, clientIp, limitOrReject } from "@/lib/rateLimit";
 
-// POST — exchange a password for an admin session cookie.
+// POST — exchange a password for an admin session cookie. Limited per visitor
+// so the password cannot be guessed at speed; failures are logged (no password).
 export async function POST(request: Request) {
+  const limited = await limitOrReject(LIMITS.adminLogin, request);
+  if (limited) return limited;
+
   let body: { password?: string };
   try {
     body = await request.json();
@@ -11,16 +15,13 @@ export async function POST(request: Request) {
   }
 
   if (!(await checkPassword(String(body.password ?? "")))) {
+    console.warn(`[auth] failed admin login from ${clientIp(request)}`);
     return Response.json({ error: "Incorrect password" }, { status: 401 });
   }
 
-  const store = await cookies();
-  store.set(SESSION_COOKIE, sessionToken(), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 8, // 8 hours
-  });
-
+  if (!(await startAdminSession())) {
+    console.error("[auth] ADMIN_TOKEN is not set — admin sign-in is closed");
+    return Response.json({ error: "Sign-in is not configured" }, { status: 503 });
+  }
   return Response.json({ ok: true });
 }

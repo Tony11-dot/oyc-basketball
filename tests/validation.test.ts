@@ -40,5 +40,12 @@ describe("registration validation", () => {
     expect(isValidPhone("12345")).toBe(false);
     expect(isValidEmail("a@b.co")).toBe(true);
     expect(isValidEmail("a b@c.d")).toBe(false);
+    expect(isValidEmail("אבו@דוגמה.קום")).toBe(true);
+  });
+
+  it("accepts only one plain address, nothing a mail library would read as a second recipient or a name", () => {
+    for (const bad of ["a@b.co,c@d.co", "a@b.co;c@d.co", "<a@b.co>", '"x@y.z"@b.co', "Name <a@b.co>", "a@b.co (x)", "a@b.co\r\nBcc: v@x.com"]) {
+      expect(isValidEmail(bad), bad).toBe(false);
+    }
   });
 });

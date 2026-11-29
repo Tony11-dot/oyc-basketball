@@ -1,5 +1,6 @@
 import { createPaymentIntent, PaymentNotConfiguredError, PAYMENTS_ENABLED } from "@/lib/payments";
 import { registrationFeeAgorot } from "@/lib/fees";
+import { LIMITS, limitOrReject } from "@/lib/rateLimit";
 import { getContent } from "@/lib/db";
 
 // POST — create a Stripe PaymentIntent for the embedded Payment Element.
@@ -10,6 +11,10 @@ export async function POST(request: Request) {
   if (!PAYMENTS_ENABLED) {
     return Response.json({ error: "payments_not_configured" }, { status: 501 });
   }
+  // Every call creates a PaymentIntent at Stripe, which is exactly what someone
+  // testing stolen card numbers needs, so a visitor only gets a few.
+  const limited = await limitOrReject(LIMITS.payment, request);
+  if (limited) return limited;
   let body: { email?: string } = {};
   try {
     body = await request.json();
@@ -19,7 +24,7 @@ export async function POST(request: Request) {
   try {
     const content = await getContent();
     const amount = registrationFeeAgorot(content.register?.feeAmount);
-    const { clientSecret } = await createPaymentIntent(amount, body.email);
+    const { clientSecret } = await createPaymentIntent(amount, typeof body.email === "string" ? body.email : undefined);
     return Response.json({ clientSecret });
   } catch (e) {
     if (e instanceof PaymentNotConfiguredError) {

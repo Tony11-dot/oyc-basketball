@@ -1,7 +1,7 @@
 # Deploying OYC Nazareth — free tier, no credit card
 
 Everything below is free and needs **no payment method**. Code already lives on
-GitHub: `Tony11-dot/oyc-basketball` (private).
+GitHub: `Tony11-dot/oyc-basketball` (**public** — never put a password, token or personal address in the code or in this file).
 
 ## 1. Host on Vercel (free Hobby plan)
 
@@ -15,14 +15,14 @@ GitHub: `Tony11-dot/oyc-basketball` (private).
 
 | Variable | Value | Needed for |
 |---|---|---|
-| `ADMIN_PASSWORD` | a strong password | admin login |
-| `ADMIN_TOKEN` | any long random string | admin session |
+| `ADMIN_PASSWORD` | a strong password, 12+ characters | admin login (required: there is no built-in one) |
+| `ADMIN_TOKEN` | a long random string (32+ characters) | signs admin and coach sessions (required; changing it signs everyone out) |
 | `SMTP_HOST` | `smtp-mail.outlook.com` | email |
 | `SMTP_PORT` | `587` | email |
-| `SMTP_USER` | `said_abu_a@hotmail.com` | email |
+| `SMTP_USER` | the club mailbox (no built-in default) | email |
 | `SMTP_PASS` | **app password** (see §4) | email |
-| `MAIL_FROM` | `OYC Nazareth <said_abu_a@hotmail.com>` | email |
-| `MAIL_TO` | `said_abu_a@hotmail.com` | email |
+| `MAIL_FROM` | `OYC Nazareth <club mailbox>` | email |
+| `MAIL_TO` | where club notifications go | email |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | from Upstash (§3) | saving data |
 | `BLOB_READ_WRITE_TOKEN` | from Vercel Blob (§3) | image/video uploads |
 

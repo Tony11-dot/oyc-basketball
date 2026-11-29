@@ -5,7 +5,20 @@ import { validateRegistration } from "@/lib/validation";
 import { sendRegistrationEmails } from "@/lib/mail";
 import { getAssets, fillRegistrationPdf, storeFilledPdf } from "@/lib/registrationPdf";
 import { verifyPaymentIntent } from "@/lib/payments";
+import { LIMITS, limitOrReject } from "@/lib/rateLimit";
 import type { Registration } from "@/lib/types";
+
+// A real form is a few KB plus a small drawn signature (about 20-60 KB). Anything
+// bigger is not a form, and reading/drawing it would tie the server up.
+const MAX_BODY_CHARS = 400_000;
+const MAX_SIGNATURE_CHARS = 300_000;
+const PNG_DATA_URL = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+
+/** What the person who just registered gets back: no stored-PDF link or payment
+ * reference (those are for the club; the PDF holds the child's ID and address). */
+function publicRegistration(r: Registration) {
+  return { id: r.id, status: r.status, paymentStatus: r.paymentStatus };
+}
 
 // GET — list registrations (admin only), newest first.
 export async function GET() {
@@ -19,9 +32,14 @@ export async function GET() {
 
 // POST — submit a registration (public). Fills + stores the official PDF.
 export async function POST(request: Request) {
+  const limited = await limitOrReject(LIMITS.registration, request);
+  if (limited) return limited;
+
   let body: unknown;
   try {
-    body = await request.json();
+    const text = await request.text();
+    if (text.length > MAX_BODY_CHARS) return Response.json({ error: "Request too large" }, { status: 413 });
+    body = JSON.parse(text);
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
@@ -29,10 +47,11 @@ export async function POST(request: Request) {
   const result = validateRegistration(body);
   if (!result.ok) return Response.json({ error: result.error }, { status: 422 });
 
-  const signature =
-    typeof (body as Record<string, unknown>).signature === "string"
-      ? ((body as Record<string, unknown>).signature as string)
-      : undefined;
+  const rawSignature = (body as Record<string, unknown>).signature;
+  if (typeof rawSignature === "string" && rawSignature.length > MAX_SIGNATURE_CHARS)
+    return Response.json({ error: "signature is too large" }, { status: 422 });
+  // Only a PNG image is ever drawn; anything else is treated as "not signed".
+  const signature = typeof rawSignature === "string" && PNG_DATA_URL.test(rawSignature) ? rawSignature : undefined;
   const id = randomUUID();
 
   // If a card was paid via the embedded Payment Element, the client passes the
@@ -44,6 +63,11 @@ export async function POST(request: Request) {
   let paymentStatus: Registration["paymentStatus"];
   let paymentRef: string | undefined;
   if (paymentIntentId) {
+    // One card payment pays for one registration. If this payment was already
+    // saved (the first answer got lost and the family pressed submit again), say
+    // so instead of recording a second registration — and never charge again.
+    const earlier = (await getRegistrations()).find((r) => r.paymentRef === paymentIntentId);
+    if (earlier) return Response.json({ registration: publicRegistration(earlier), duplicate: true });
     const { paid } = await verifyPaymentIntent(paymentIntentId);
     if (paid) {
       paymentStatus = "paid";
@@ -56,8 +80,8 @@ export async function POST(request: Request) {
   let pdf: Uint8Array | undefined;
   let pdfUrl: string | undefined;
   try {
-    const { template, font } = await getAssets(request.url);
-    pdf = await fillRegistrationPdf(template, font, result.value, signature);
+    const { template, font, hebFont } = await getAssets(request.url);
+    pdf = await fillRegistrationPdf(template, font, result.value, signature, hebFont);
     ({ pdfUrl } = await storeFilledPdf(id, pdf));
   } catch (e) {
     console.error("[registrations] PDF generation/storage failed:", e);
@@ -80,5 +104,5 @@ export async function POST(request: Request) {
   // awaited so the serverless function stays alive through the SMTP exchange.
   await sendRegistrationEmails(registration, pdf);
 
-  return Response.json({ registration }, { status: 201 });
+  return Response.json({ registration: publicRegistration(registration) }, { status: 201 });
 }

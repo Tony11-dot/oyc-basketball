@@ -5,11 +5,14 @@ import "server-only";
 export const CLUB_AR = "النادي الأرثوذكسي لكرة السلة";
 export const CITY_AR = "الناصرة";
 
-/** DD/MM/YYYY in the server's local day, as printed on receipts and reports. */
+/** DD/MM/YYYY as printed on receipts and reports, in the club's own day (Israel):
+ * the server runs in UTC, where a receipt issued just after midnight at the club
+ * would otherwise carry the day before. */
 export function formatPdfDate(date: Date | string): string {
-  const d = new Date(date);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", year: "numeric" })
+    .formatToParts(new Date(date));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("day")}/${get("month")}/${get("year")}`;
 }
 
 export async function fetchBin(baseUrl: string, p: string): Promise<Uint8Array> {

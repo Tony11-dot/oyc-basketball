@@ -23,7 +23,7 @@ describe("registrations", () => {
     const { registration } = await res.json();
     expect(registration.status).toBe("new");
     expect(registration.paymentStatus).toBeUndefined();
-    signInAsAdmin();
+    await signInAsAdmin();
     const { registrations } = await (await GET()).json();
     expect(registrations).toHaveLength(1);
   });
@@ -48,7 +48,7 @@ describe("registrations", () => {
 
   it("marks a registration signed once, and ignores an unknown status", async () => {
     const { registration } = await (await POST(jsonRequest(good))).json();
-    signInAsAdmin();
+    await signInAsAdmin();
     const a = await (await PATCH(jsonRequest({ status: "signed" }), params({ id: registration.id }))).json();
     expect(a.registration.status).toBe("signed");
     const signedAt = a.registration.signedAt;
