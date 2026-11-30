@@ -38,6 +38,12 @@ export async function POST(request: Request) {
       amount: registrationFeeAgorot((await getContent()).register?.feeAmount),
       customerName: registration.playerName,
       customerEmail: registration.email,
+      payer: {
+        playerName: registration.playerName,
+        guardianName: registration.guardianName,
+        phone: registration.phoneFather || registration.phoneMother || registration.phonePlayer,
+        email: registration.email,
+      },
       returnUrl: `${origin}/?section=register`,
     });
     return Response.json(result);

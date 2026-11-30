@@ -154,7 +154,14 @@ export default function RegistrationsAdmin() {
                   className="cursor-pointer border-b border-line last:border-0 transition hover:bg-surface"
                 >
                   {sel.active && <td className="px-2 py-3"><SelectDot checked={sel.isSelected(r.id)} onClick={() => sel.toggle(r.id)} /></td>}
-                  <td className="px-4 py-3 font-medium text-ink">{playerOf(r)}</td>
+                  <td className="px-4 py-3 font-medium text-ink">
+                    {playerOf(r)}
+                    {r.recoveredFromPayment && (
+                      <span className="ms-2 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                        {pick({ ar: "دُفع — النموذج غير محفوظ", he: "שולם — הטופס לא נשמר", en: "Paid — form not saved" })}
+                      </span>
+                    )}
+                  </td>
                   <td className="hidden px-4 py-3 text-muted sm:table-cell" dir="ltr">{phoneOf(r)}</td>
                   <td className="hidden px-4 py-3 text-muted md:table-cell" dir="ltr">{r.email}</td>
                   <td className="px-4 py-3">
@@ -196,6 +203,15 @@ export default function RegistrationsAdmin() {
               {open.dateSigned && <Detail label={f.date} value={open.dateSigned} ltr />}
               <Detail label={t.admin.reg.date} value={new Date(open.createdAt).toLocaleString()} ltr />
             </div>
+            {open.recoveredFromPayment && (
+              <p className="rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-700">
+                {pick({
+                  ar: "وصلت دفعة بالبطاقة لكن النموذج لم يُحفظ (أُغلقت الصفحة). لا يوجد PDF أو توقيع: تواصلوا مع العائلة لاستكمال النموذج.",
+                  he: "התקבל תשלום בכרטיס אך הטופס לא נשמר (הדף נסגר). אין PDF או חתימה: צרו קשר עם המשפחה להשלמת הטופס.",
+                  en: "A card payment arrived but the form was not saved (the page was closed). There is no PDF or signature: contact the family to complete the form.",
+                })}
+              </p>
+            )}
             {open.notes && <Detail label={t.admin.reg.notes} value={open.notes} />}
 
             {hasPdf(open) ? (

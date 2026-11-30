@@ -47,7 +47,7 @@ describe("hosted checkout", () => {
     const line = (created[0].line_items as Array<{ price_data: { unit_amount: number } }>)[0];
     expect(line.price_data.unit_amount).toBe(353000);
     expect(created[0].customer_email).toBe("kid@example.com");
-    expect(created[0].metadata).toEqual({ registrationId: "r1" });
+    expect(created[0].metadata).toMatchObject({ registrationId: "r1", oyc_player: "Kid", oyc_email: "kid@example.com" });
   });
 
   it("only for a registration that exists and is not already paid", async () => {
@@ -80,6 +80,12 @@ describe("card payment intent", () => {
     expect(created[0].amount).toBe(353000);
     expect(created[0].receipt_email).toBe("a@b.co");
   });
+
+  it("holds the payer's basics in the payment's metadata (for the webhook to recover from)", async () => {
+    const { intent } = await routes();
+    await intent(json("2.0.0.3", { email: "a@b.co", playerName: "Kid", guardianName: "Dad", phone: "050-1", idNumber: "123456789", signature: "x" }));
+    expect(created[0].metadata).toEqual({ oyc_payer: "1", oyc_player: "Kid", oyc_guardian: "Dad", oyc_phone: "050-1", oyc_email: "a@b.co" });
+  });
 });
 
 describe("Stripe webhook", () => {
@@ -108,6 +114,105 @@ describe("Stripe webhook", () => {
     await db.updateRegistrations(() => [reg()]);
     await webhook(signedEvent("checkout.session.async_payment_succeeded", session()));
     expect((await db.getRegistrations())[0].paymentStatus).toBe("paid");
+  });
+
+  describe("a paid registration is never lost (tab closed between the charge and the save)", () => {
+    const intent = (over: object = {}) => ({
+      id: "pi_1", status: "succeeded", amount: 353000, amount_received: 353000, currency: "ils",
+      metadata: { oyc_payer: "1", oyc_player: "Kid", oyc_guardian: "Dad", oyc_phone: "050-1", oyc_email: "kid@example.com" }, ...over,
+    });
+    const regPayload = {
+      playerName: "Kid", idNumber: "123456789", birthDate: "2012-03-04", phonePlayer: "050-1234567", fatherName: "F", motherName: "M",
+      phoneFather: "052-1111111", phoneMother: "054-2222222", email: "kid@example.com", address: "Nazareth", school: "S", classGrade: "7",
+      jerseySize: "M", paymentMethod: "بطاقة اعتماد", guardianName: "Dad", dateSigned: "02/01/2026", paymentIntentId: "pi_1",
+    };
+
+    it("creates the registration from the payment's metadata when the form never saved one", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => []);
+      expect((await webhook(signedEvent("payment_intent.succeeded", intent()))).status).toBe(200);
+      const [r] = await db.getRegistrations();
+      expect(r).toMatchObject({ playerName: "Kid", guardianName: "Dad", email: "kid@example.com", phoneFather: "050-1", paymentStatus: "paid", paymentRef: "pi_1", recoveredFromPayment: true, status: "new" });
+    });
+
+    it("is idempotent: Stripe sending the event twice makes one registration", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => []);
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      expect(await db.getRegistrations()).toHaveLength(1);
+    });
+
+    it("leaves a registration the form already saved alone", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => [reg({ paymentStatus: "paid", paymentRef: "pi_1" })]);
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      const list = await db.getRegistrations();
+      expect(list).toHaveLength(1);
+      expect(list[0].recoveredFromPayment).toBeUndefined();
+    });
+
+    it("marks the saved registration paid when the form saved it but could not check the payment", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => [reg({ paymentRef: "pi_1" })]); // saved with the id, not yet marked
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      const list = await db.getRegistrations();
+      expect(list).toHaveLength(1);
+      expect(list[0].paymentStatus).toBe("paid");
+    });
+
+    it("ignores payments the form did not start, part payments, other currencies and unfinished ones", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => []);
+      for (const over of [{ metadata: {} }, { amount: 100, amount_received: 100 }, { currency: "usd" }, { status: "requires_action" }]) {
+        await webhook(signedEvent("payment_intent.succeeded", intent(over)));
+      }
+      expect(await db.getRegistrations()).toHaveLength(0);
+    });
+
+    it("a late form save replaces the placeholder instead of duplicating, keeps its id, and now has the PDF data", async () => {
+      const { webhook, db } = await routes();
+      const { POST } = await import("@/app/api/registrations/route");
+      await db.updateRegistrations(() => []);
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      const [stub] = await db.getRegistrations();
+      const res = await POST(json("3.0.0.1", regPayload));
+      expect(res.status).toBe(201);
+      const list = await db.getRegistrations();
+      expect(list).toHaveLength(1);
+      expect(list[0].id).toBe(stub.id);
+      expect(list[0].recoveredFromPayment).toBeUndefined();
+      expect(list[0]).toMatchObject({ idNumber: "123456789", paymentRef: "pi_1" });
+    });
+
+    it("a form save that races the webhook (placeholder appears while the PDF is drawn) still ends with one registration", async () => {
+      const { webhook, db } = await routes();
+      const { POST } = await import("@/app/api/registrations/route");
+      await db.updateRegistrations(() => []);
+      const saving = POST(json("3.0.0.2", regPayload));
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      await saving;
+      const list = await db.getRegistrations();
+      expect(list).toHaveLength(1);
+      expect(list[0].recoveredFromPayment).toBeUndefined();
+    });
+
+    it("a hosted checkout whose registration has since vanished is brought back from the session metadata", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => []);
+      await webhook(signedEvent("checkout.session.completed", session({ metadata: { registrationId: "r9", oyc_payer: "1", oyc_player: "Kid", oyc_email: "kid@example.com" } })));
+      const [r] = await db.getRegistrations();
+      expect(r).toMatchObject({ id: "r9", playerName: "Kid", paymentStatus: "paid", recoveredFromPayment: true });
+    });
+
+    it("writes a line in the audit trail", async () => {
+      const { webhook, db } = await routes();
+      await db.updateRegistrations(() => []);
+      await db.updateAudit(() => []);
+      await webhook(signedEvent("payment_intent.succeeded", intent()));
+      const [entry] = await db.getAudit();
+      expect(entry).toMatchObject({ byName: "Stripe webhook", action: "payment.paid" });
+    });
   });
 
   it("rejects a request that Stripe did not sign", async () => {

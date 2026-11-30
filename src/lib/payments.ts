@@ -24,6 +24,8 @@ export interface CheckoutRequest {
   amount?: number;
   customerName?: string;
   customerEmail?: string;
+  /** Kept in the session metadata so the webhook can recreate a registration that is gone. */
+  payer?: PayerDetails;
   /** Where the gateway should send the customer back to. */
   returnUrl: string;
 }
@@ -33,6 +35,33 @@ export interface CheckoutResult {
   url: string;
   /** Provider's reference for this payment attempt. */
   ref: string;
+}
+
+/** What the club needs to find a family again if a paid registration never got saved.
+ * Held at Stripe (in the payment's metadata) from the moment the card is charged. */
+export interface PayerDetails {
+  playerName?: string;
+  guardianName?: string;
+  phone?: string;
+  email?: string;
+}
+
+const META_MAX = 200; // Stripe allows 500 per value; the form's own limits are smaller anyway
+const clean = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, META_MAX) : "");
+
+/** Metadata keys are ours alone: `oyc_payer` marks a payment started from the registration form. */
+export function payerToMetadata(p: PayerDetails): Record<string, string> {
+  const out: Record<string, string> = { oyc_payer: "1" };
+  for (const [k, v] of Object.entries({ oyc_player: p.playerName, oyc_guardian: p.guardianName, oyc_phone: p.phone, oyc_email: p.email })) {
+    if (clean(v)) out[k] = clean(v);
+  }
+  return out;
+}
+
+/** The payer details in a payment's metadata, or null for a payment the form did not start. */
+export function payerFromMetadata(m: Record<string, string> | null | undefined): PayerDetails | null {
+  if (!m || m.oyc_payer !== "1") return null;
+  return { playerName: m.oyc_player, guardianName: m.oyc_guardian, phone: m.oyc_phone, email: m.oyc_email };
 }
 
 class PaymentNotConfiguredError extends Error {
@@ -51,6 +80,7 @@ export { PaymentNotConfiguredError };
 export async function createPaymentIntent(
   amount: number = FEE_AGOROT,
   customerEmail?: string,
+  payer: PayerDetails = {},
 ): Promise<{ clientSecret: string; id: string }> {
   if (PAYMENT_PROVIDER !== "stripe") throw new PaymentNotConfiguredError();
   const key = process.env.STRIPE_SECRET_KEY;
@@ -63,6 +93,9 @@ export async function createPaymentIntent(
     automatic_payment_methods: { enabled: true },
     description: "OBA Nazareth registration fee",
     receipt_email: customerEmail,
+    // So that a payment whose registration never got saved (tab closed after the
+    // charge) can still be turned into a registration by the webhook.
+    metadata: payerToMetadata({ ...payer, email: payer.email ?? customerEmail }),
   });
   if (!intent.client_secret) throw new Error("Stripe returned no client secret");
   return { clientSecret: intent.client_secret, id: intent.id };
@@ -122,7 +155,7 @@ export async function createCheckout(req: CheckoutRequest): Promise<CheckoutResu
         customer_email: req.customerEmail,
         success_url: `${req.returnUrl}${sep}paid=1&reg=${req.registrationId}`,
         cancel_url: `${req.returnUrl}${sep}paid=0`,
-        metadata: { registrationId: req.registrationId },
+        metadata: { registrationId: req.registrationId, ...payerToMetadata(req.payer ?? {}) },
       });
       if (!session.url) throw new Error("Stripe returned no checkout URL");
       return { url: session.url, ref: session.id };
