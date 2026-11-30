@@ -32,6 +32,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { t, pick } = useI18n();
   const [auth, setAuth] = useState<AuthState>("loading");
+  const [expired, setExpired] = useState(false);
   const navLabel = (item: (typeof NAV)[number]) =>
     item.label ? pick(item.label) : t.admin.nav[item.key as keyof typeof t.admin.nav];
 
@@ -52,6 +53,23 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [router]);
+
+  // Any admin call answering 401 (the session ended): keep the screen and its unsaved
+  // edits and say so, instead of a bare "could not save".
+  useEffect(() => {
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const res = await original(...args);
+      if (res.status === 401) {
+        const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+        if (url.includes("/api/") && !url.includes("/api/auth/") && !url.includes("/api/coach/")) setExpired(true);
+      }
+      return res;
+    };
+    return () => {
+      window.fetch = original;
+    };
+  }, []);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -137,6 +155,20 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
+        {expired && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-900">
+            <span>
+              {pick({
+                ar: "انتهت الجلسة. تعديلاتك في هذه الصفحة محفوظة هنا: سجّل الدخول مجددًا في تبويب جديد ثم احفظ.",
+                he: "ההתחברות פגה. השינויים בעמוד נשמרו כאן: התחברו שוב בלשונית חדשה ואז שמרו.",
+                en: "Your session ended. Your edits on this page are kept: sign in again in a new tab, then save.",
+              })}
+            </span>
+            <a href="/admin/login" target="_blank" rel="noopener" onClick={() => setExpired(false)} className="underline">
+              {pick({ ar: "تسجيل الدخول", he: "התחברות", en: "Sign in" })}
+            </a>
+          </div>
+        )}
         <main className="flex-1 p-5 md:p-8">{children}</main>
       </div>
     </div>
