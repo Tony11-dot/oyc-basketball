@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Rubik, Cairo } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/lib/i18n/LanguageProvider";
@@ -90,16 +91,18 @@ const orgJsonLd = {
 // visitors never see a flash back to default contrast/text size on load.
 const A11Y_INIT_SCRIPT = `(function(){try{var p=JSON.parse(localStorage.getItem("oyc.a11y")||"{}");var c=document.documentElement.classList;var steps=[100,110,120,130];if(p.fontStep)document.documentElement.style.fontSize=(steps[p.fontStep]||100)+"%";if(p.contrast)c.add("a11y-contrast");if(p.grayscale)c.add("a11y-grayscale");if(p.underline)c.add("a11y-underline");if(p.reduceMotion)c.add("a11y-reduce-motion");}catch(e){}})();`;
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  // The per-request nonce set by src/proxy.ts: the one inline script below only runs with it.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   // lang/dir start at Arabic (default) and are updated client-side by the
   // LanguageProvider; suppressHydrationWarning avoids a mismatch warning.
   return (
     <html lang="ar" dir="rtl" suppressHydrationWarning className={`${rubik.variable} ${cairo.variable}`}>
       <head>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
-        <script dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
+        <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: A11Y_INIT_SCRIPT }} />
       </head>
       <body>
         <LanguageProvider>

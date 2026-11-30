@@ -103,7 +103,7 @@ public/uploads/    uploaded images & videos (gitignored)
 | Var | Purpose |
 | --- | --- |
 | `ADMIN_PASSWORD` | Admin login password (required — there is no built-in one) |
-| `ADMIN_TOKEN` | Admin session cookie value, a long random string (required) |
+| `ADMIN_TOKEN` | Signs admin and coach session cookies, a long random string (required) |
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob (uploads and filled registration PDFs in production) |
 | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Upstash Redis (data in production) |
 | `SMTP_*`, `MAIL_FROM`, `MAIL_TO` | Registration emails (see `.env.example`) |
