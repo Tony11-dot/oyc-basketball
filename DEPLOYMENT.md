@@ -16,14 +16,14 @@ GitHub: `Tony11-dot/oyc-basketball` (**public** — never put a password, token 
 | Variable | Value | Needed for |
 |---|---|---|
 | `ADMIN_PASSWORD` | a strong password, 12+ characters | admin login (required: there is no built-in one) |
-| `ADMIN_TOKEN` | a long random string (32+ characters) | signs admin and coach sessions (required; changing it signs everyone out) |
+| `ADMIN_TOKEN` | a long random string (32+ characters) | signs admin and coach sessions (required; changing it signs everyone out). Sessions are also recorded in Redis, so logout and password changes really end them |
 | `SMTP_HOST` | `smtp-mail.outlook.com` | email |
 | `SMTP_PORT` | `587` | email |
 | `SMTP_USER` | the club mailbox (no built-in default) | email |
 | `SMTP_PASS` | **app password** (see §4) | email |
 | `MAIL_FROM` | `OYC Nazareth <club mailbox>` | email |
 | `MAIL_TO` | where club notifications go | email |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | from Upstash (§3) | saving data |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | from Upstash (§3) | saving data, sessions, the audit trail (required in production) |
 | `BLOB_READ_WRITE_TOKEN` | from Vercel Blob (§3) | image/video uploads |
 
 ## 3. Persistent storage (required for the admin to save in production)

@@ -7,7 +7,7 @@ import { randomUUID } from "crypto";
 import path from "path";
 import { DATA_DIR } from "./dataDir";
 import { redis, useRedis } from "./redis";
-import type { AdminSettings, AttendanceRecord, Coach, Highlight, Player, Receipt, Registration, SiteContent, Team } from "./types";
+import type { AdminSettings, AdminUser, AuditEntry, AttendanceRecord, Coach, Highlight, Player, Receipt, Registration, SiteContent, Team } from "./types";
 import { demoCoaches, demoGallery, demoHighlights, demoPlayers, demoStaff, demoTeams, demoVolunteers } from "./demoData";
 import { currentIbbaLink } from "./ibbaLeagues";
 import { seedAttendance, seedCoaches, seedHighlights, seedPlayers, seedReceipts, seedRegistrations, seedTeams, seedContent } from "./seed";
@@ -310,3 +310,15 @@ export const getSettings = () => read<AdminSettings>("settings", {});
 
 export const updateSettings = (fn: (s: AdminSettings) => AdminSettings) =>
   mutate<AdminSettings>("settings", fn, {});
+
+// ---- Admin users and audit trail ---------------------------------------------
+
+export const getAdminUsers = () => read<AdminUser[]>("adminUsers", []);
+
+export const updateAdminUsers = (fn: (list: AdminUser[]) => AdminUser[]) =>
+  mutate<AdminUser[]>("adminUsers", fn, []);
+
+export const getAudit = () => read<AuditEntry[]>("audit", []);
+
+export const updateAudit = (fn: (list: AuditEntry[]) => AuditEntry[]) =>
+  mutate<AuditEntry[]>("audit", fn, []);

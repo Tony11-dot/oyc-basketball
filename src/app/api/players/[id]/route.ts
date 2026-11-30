@@ -1,6 +1,7 @@
+import { recordAudit } from "@/lib/audit";
 import { updatePlayers, updateTeams } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
-import { localizedWith } from "@/lib/api";
+import { localizedWith, playerLabel } from "@/lib/api";
 import type { Player } from "@/lib/types";
 
 // PATCH — update a player (admin only).
@@ -19,6 +20,7 @@ export async function PATCH(
   }
 
   let updated: Player | undefined;
+  let changed = false;
   await updatePlayers((list) =>
     list.map((p) => {
       if (p.id !== id) return p;
@@ -36,11 +38,13 @@ export async function PATCH(
         feeAmount: typeof body.feeAmount === "number" ? body.feeAmount : p.feeAmount,
         paidAmount: typeof body.paidAmount === "number" ? body.paidAmount : p.paidAmount,
       };
+      changed = JSON.stringify(p) !== JSON.stringify(updated);
       return updated;
     }),
   );
 
   if (!updated) return Response.json({ error: "Not found" }, { status: 404 });
+  if (changed) await recordAudit("player.update", playerLabel(updated as Player));
   return Response.json({ player: updated });
 }
 
@@ -52,13 +56,13 @@ export async function DELETE(
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await params;
-  let found = false;
+  let removed: Player | undefined;
   await updatePlayers((list) => {
-    const next = list.filter((p) => p.id !== id);
-    found = next.length !== list.length;
-    return next;
+    removed = list.find((p) => p.id === id);
+    return list.filter((p) => p.id !== id);
   });
   await updateTeams((list) => list.map((t) => ({ ...t, playerIds: t.playerIds.filter((pid) => pid !== id) })));
-  if (!found) return Response.json({ error: "Not found" }, { status: 404 });
+  if (!removed) return Response.json({ error: "Not found" }, { status: 404 });
+  await recordAudit("player.delete", playerLabel(removed));
   return Response.json({ ok: true });
 }

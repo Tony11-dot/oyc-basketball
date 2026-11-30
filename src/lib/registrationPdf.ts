@@ -270,3 +270,20 @@ export async function loadFilledPdf(reg: Registration): Promise<Uint8Array | nul
     return null;
   }
 }
+
+/** Delete a registration's stored PDF (Blob URL and/or local file). Best effort: a
+ * storage hiccup is logged and never undoes the delete the admin asked for. */
+export async function deleteStoredPdf(reg: Registration): Promise<void> {
+  if (reg.pdfUrl) {
+    const token = resolveBlobToken();
+    if (token) {
+      try {
+        const { del } = await import("@vercel/blob");
+        await del(reg.pdfUrl, { token });
+      } catch (e) {
+        console.error(`[registrations] could not delete the stored PDF of ${reg.id}:`, e);
+      }
+    }
+  }
+  await fs.rm(localPath(reg.id), { force: true }).catch(() => {});
+}

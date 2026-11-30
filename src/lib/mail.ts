@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
 import type { Registration } from "./types";
 
 // Email sending via SMTP (Outlook/Hotmail by default). Configured entirely by
@@ -25,7 +25,14 @@ const ADMIN_TO = process.env.MAIL_TO || USER;
 
 export const mailEnabled = () => Boolean(PASS && USER);
 
-let cached: nodemailer.Transporter | null = null;
+let cached: Transporter | null = null;
+
+/** Replace the SMTP connection (tests pass a stream/JSON transport so the exact
+ * emails can be inspected without any network). Pass null to go back to SMTP. */
+export function useTransporter(t: Transporter | null) {
+  cached = t;
+}
+
 function transporter() {
   if (!cached) {
     cached = nodemailer.createTransport({

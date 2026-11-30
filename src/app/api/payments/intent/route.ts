@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   // testing stolen card numbers needs, so a visitor only gets a few.
   const limited = await limitOrReject(LIMITS.payment, request);
   if (limited) return limited;
-  let body: { email?: string } = {};
+  let body: Record<string, unknown> = {};
   try {
     body = await request.json();
   } catch {
@@ -24,7 +24,14 @@ export async function POST(request: Request) {
   try {
     const content = await getContent();
     const amount = registrationFeeAgorot(content.register?.feeAmount);
-    const { clientSecret } = await createPaymentIntent(amount, typeof body.email === "string" ? body.email : undefined);
+    const text = (v: unknown) => (typeof v === "string" ? v : undefined);
+    const email = text(body.email);
+    const { clientSecret } = await createPaymentIntent(amount, email, {
+      playerName: text(body.playerName),
+      guardianName: text(body.guardianName),
+      phone: text(body.phone),
+      email,
+    });
     return Response.json({ clientSecret });
   } catch (e) {
     if (e instanceof PaymentNotConfiguredError) {

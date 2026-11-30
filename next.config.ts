@@ -1,11 +1,11 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 
-// Browser protections sent with every response. HSTS comes from Vercel. A full
-// script-src policy is deliberately not set: Next's inline scripts, Stripe and the
-// YouTube/Instagram embeds would need a nonce set-up and testing on the live site.
-// These directives need none of that: nobody can frame the site or the admin
-// (clickjacking), inject a <base>, or point a form somewhere else.
+// Browser protections sent with every response. HSTS comes from Vercel. The policy
+// below is the floor for everything (API answers, files): nobody can frame the site
+// or the admin (clickjacking), inject a <base>, or point a form somewhere else. Pages
+// additionally get the script policy with a per-request nonce from src/proxy.ts
+// (built in lib/csp.ts); the browser applies both.
 export const securityHeaders = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
   { key: "X-Frame-Options", value: "DENY" },

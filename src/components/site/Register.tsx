@@ -42,7 +42,7 @@ interface FormValues {
   dateSigned: string;
 }
 
-type PayFn = (opts: { email?: string }) => Promise<{ error?: string; paymentIntentId?: string }>;
+type PayFn = (opts: { email?: string; playerName?: string; guardianName?: string; phone?: string }) => Promise<{ error?: string; paymentIntentId?: string }>;
 type PayRef = React.MutableRefObject<PayFn | null>;
 
 const todayISO = () => {
@@ -201,7 +201,14 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
         paymentIntentId = paidIntent.current;
       } else {
         if (!payRef.current) { setPayError(t.register.errors.generic); return; }
-        const r = await payRef.current({ email: values.email });
+        // The payer's basics go to Stripe with the charge, so a payment whose save
+        // is lost (tab closed in between) can still be matched to a family.
+        const r = await payRef.current({
+          email: values.email,
+          playerName: values.playerName,
+          guardianName: values.guardianName,
+          phone: values.phoneFather || values.phoneMother || values.phonePlayer,
+        });
         if (r.error || !r.paymentIntentId) {
           setPayError(r.error || t.register.errors.generic);
           return;
@@ -513,14 +520,14 @@ function StripePaymentField({ payRef, onChange }: { payRef: PayRef; onChange: ()
   const stripe = useStripe();
   const elements = useElements();
 
-  payRef.current = async ({ email }) => {
+  payRef.current = async (payer) => {
     if (!stripe || !elements) return { error: "not_ready" };
     const { error: submitErr } = await elements.submit();
     if (submitErr) return { error: submitErr.message };
     const res = await fetch("/api/payments/intent", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(payer),
     });
     if (!res.ok) return { error: "payment_unavailable" };
     const { clientSecret } = await res.json();

@@ -1,9 +1,11 @@
 import { randomUUID } from "crypto";
 import { getPlayers, updatePlayers } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 import { isAuthed } from "@/lib/auth";
 import { requireAdmin } from "@/lib/guard";
 import { localized } from "@/lib/api";
 import { publicPlayer, type Player } from "@/lib/types";
+import { playerLabel } from "@/lib/api";
 
 // GET — list all players in the shared roster. Visitors only get the public
 // fields (name, number, photo); contact details, birth dates and fees are for
@@ -43,15 +45,19 @@ export async function POST(request: Request) {
   };
 
   let existed = false;
+  let changed = true;
   await updatePlayers((list) => {
     const i = list.findIndex((p) => p.id === id);
     if (i >= 0) {
       existed = true;
+      // The admin form autosaves; an unchanged save is not worth a line in the trail.
+      changed = JSON.stringify(list[i]) !== JSON.stringify(player);
       const next = [...list];
       next[i] = player;
       return next;
     }
     return [...list, player];
   });
+  if (changed) await recordAudit(existed ? "player.update" : "player.create", playerLabel(player));
   return Response.json({ player }, { status: existed ? 200 : 201 });
 }

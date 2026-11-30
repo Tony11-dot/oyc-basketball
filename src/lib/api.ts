@@ -48,3 +48,9 @@ export function parseMatches(v: unknown): Match[] {
     };
   });
 }
+
+/** A player as the audit trail names them: name plus the money fields (the part worth tracing). */
+export function playerLabel(p: { name: Localized; feeAmount?: number; paidAmount?: number }): string {
+  const name = p.name.ar || p.name.he || p.name.en || "(no name)";
+  return `${name} (fee ${p.feeAmount ?? "-"}, paid ${p.paidAmount ?? 0})`;
+}

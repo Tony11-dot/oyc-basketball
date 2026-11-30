@@ -1,4 +1,4 @@
-import { SESSION_COOKIE, createAdminSession } from "@/lib/auth";
+import { startAdminSession } from "@/lib/auth";
 import { COACH_COOKIE } from "@/lib/coachAuth";
 import { createSession } from "@/lib/session";
 
@@ -6,9 +6,9 @@ import { createSession } from "@/lib/session";
 export const jar = (globalThis as unknown as { __jar: Map<string, string> }).__jar;
 
 /** Sign the fake browser in as the admin, with a real signed session. */
-export const signInAsAdmin = async () => void jar.set(SESSION_COOKIE, (await createAdminSession())!);
+export const signInAsAdmin = async () => void (await startAdminSession());
 /** Sign the fake browser in as a coach, with a real signed session. */
-export const signInAsCoach = (coachId: string) => void jar.set(COACH_COOKIE, createSession("coach", coachId, 3600)!);
+export const signInAsCoach = async (coachId: string) => void jar.set(COACH_COOKIE, (await createSession("coach", coachId, 3600))!);
 
 export const signOut = () => jar.clear();
 

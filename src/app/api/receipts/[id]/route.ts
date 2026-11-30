@@ -1,4 +1,5 @@
 import { updateReceipts, updatePlayers } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/guard";
 import type { Receipt } from "@/lib/types";
 
@@ -26,5 +27,6 @@ export async function DELETE(
     );
   }
 
+  await recordAudit("receipt.delete", `#${removed.number} ${removed.name} ₪${removed.amount}`);
   return Response.json({ ok: true });
 }

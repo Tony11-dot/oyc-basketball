@@ -10,8 +10,31 @@ export type RegistrationStatus = "new" | "signed" | "archived";
 export interface AdminSettings {
   passwordSalt?: string;
   passwordHash?: string;
-  /** Raised every time the password changes; admin sessions from before are then refused. */
-  sessionEpoch?: number;
+}
+
+/** An admin account added by the owner. The owner themself is not stored here: they
+ * sign in with the ADMIN_PASSWORD / in-app password (see lib/auth.ts). */
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  passwordSalt: string;
+  passwordHash: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+/** One line of the admin audit trail: who did what, and to what. */
+export interface AuditEntry {
+  id: string;
+  at: string; // ISO timestamp
+  /** Who: "owner", an admin user id, or "stripe" for the payment webhook. */
+  byId: string;
+  byName: string;
+  /** Machine-readable action, e.g. "registration.delete". */
+  action: string;
+  /** Human-readable subject of the action, e.g. a player's name. */
+  target: string;
 }
 
 /**
@@ -239,6 +262,10 @@ export interface Registration {
   paymentStatus?: "pending" | "paid";
   /** Reference id returned by the payment provider once a card payment clears. */
   paymentRef?: string;
+  /** True when the payment webhook created this record because a paid card payment
+   * never reached the form's save (tab closed). Only the payer's basics are known;
+   * there is no PDF or signature, so the club contacts the family. */
+  recoveredFromPayment?: boolean;
 
   // --- Signing ---
   guardianName: string;

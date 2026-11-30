@@ -1,9 +1,7 @@
-import { cookies } from "next/headers";
-import { SESSION_COOKIE } from "@/lib/auth";
+import { endAdminSession } from "@/lib/auth";
 
-// POST — clear the admin session cookie.
+// POST — sign out: ends the session on the server (a copied cookie stops working) and clears the cookie.
 export async function POST() {
-  const store = await cookies();
-  store.delete(SESSION_COOKIE);
+  await endAdminSession();
   return Response.json({ ok: true });
 }

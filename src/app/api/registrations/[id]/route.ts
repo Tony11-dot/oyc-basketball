@@ -1,4 +1,6 @@
+import { recordAudit } from "@/lib/audit";
 import { updateRegistrations } from "@/lib/db";
+import { deleteStoredPdf } from "@/lib/registrationPdf";
 import { requireAdmin } from "@/lib/guard";
 import type { Registration, RegistrationStatus } from "@/lib/types";
 
@@ -37,6 +39,8 @@ export async function PATCH(
   );
 
   if (!updated) return Response.json({ error: "Not found" }, { status: 404 });
+  const done = updated as Registration;
+  await recordAudit("registration.update", `${done.playerName} → ${done.status}`);
   return Response.json({ registration: updated });
 }
 
@@ -48,12 +52,15 @@ export async function DELETE(
   const denied = await requireAdmin();
   if (denied) return denied;
   const { id } = await params;
-  let found = false;
+  let removed: Registration | undefined;
   await updateRegistrations((list) => {
-    const next = list.filter((r) => r.id !== id);
-    found = next.length !== list.length;
-    return next;
+    removed = list.find((r) => r.id === id);
+    return list.filter((r) => r.id !== id);
   });
-  if (!found) return Response.json({ error: "Not found" }, { status: 404 });
+  if (!removed) return Response.json({ error: "Not found" }, { status: 404 });
+  // The filled PDF holds the child's ID number, address and signature: it goes
+  // with the registration instead of being left behind in storage.
+  await deleteStoredPdf(removed);
+  await recordAudit("registration.delete", removed.playerName);
   return Response.json({ ok: true });
 }

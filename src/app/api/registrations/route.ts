@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "signature is too large" }, { status: 422 });
   // Only a PNG image is ever drawn; anything else is treated as "not signed".
   const signature = typeof rawSignature === "string" && PNG_DATA_URL.test(rawSignature) ? rawSignature : undefined;
-  const id = randomUUID();
+  let id: string = randomUUID();
 
   // If a card was paid via the embedded Payment Element, the client passes the
   // PaymentIntent id; we verify it actually succeeded before marking it paid.
@@ -67,12 +67,16 @@ export async function POST(request: Request) {
     // saved (the first answer got lost and the family pressed submit again), say
     // so instead of recording a second registration — and never charge again.
     const earlier = (await getRegistrations()).find((r) => r.paymentRef === paymentIntentId);
-    if (earlier) return Response.json({ registration: publicRegistration(earlier), duplicate: true });
+    // ...unless that record is only the webhook's placeholder (it saw the payment
+    // before this form arrived): then this is the real registration, and it takes
+    // the placeholder's place below.
+    if (earlier && !earlier.recoveredFromPayment) return Response.json({ registration: publicRegistration(earlier), duplicate: true });
+    if (earlier) id = earlier.id;
+    // The id is kept even if the check fails (Stripe unreachable): the webhook can
+    // then still match this registration to its payment and mark it paid.
+    paymentRef = paymentIntentId;
     const { paid } = await verifyPaymentIntent(paymentIntentId);
-    if (paid) {
-      paymentStatus = "paid";
-      paymentRef = paymentIntentId;
-    }
+    if (paid) paymentStatus = "paid";
   }
 
   // Generate + store the filled official PDF. Best-effort: a PDF/storage hiccup
@@ -98,7 +102,13 @@ export async function POST(request: Request) {
     paymentRef,
   };
 
-  await updateRegistrations((list) => [registration, ...list]);
+  // A webhook placeholder for this payment is replaced, not duplicated. It is
+  // looked for again here, inside the lock: the webhook may have created it while
+  // the PDF above was being drawn.
+  await updateRegistrations((list) => [
+    registration,
+    ...list.filter((r) => r.id !== registration.id && !(r.recoveredFromPayment && paymentRef && r.paymentRef === paymentRef)),
+  ]);
 
   // Confirmation + club notification with the filled PDF attached. Never throws;
   // awaited so the serverless function stays alive through the SMTP exchange.
