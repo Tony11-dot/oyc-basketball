@@ -12,12 +12,13 @@
 // Everything else is listed by what the site really uses: Stripe (card form), the
 // YouTube / Instagram embeds on highlights, and images and video that the admin
 // uploads (Vercel Blob) or links to over https.
-const STRIPE_FRAMES = ["https://js.stripe.com", "https://hooks.stripe.com"];
+// Stripe documents *.js.stripe.com for its card frames as well as js.stripe.com itself.
+const STRIPE_FRAMES = ["https://js.stripe.com", "https://*.js.stripe.com", "https://hooks.stripe.com"];
 
 export function buildCsp(nonce: string, isDev = false): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "https://js.stripe.com", ...(isDev ? ["'unsafe-eval'"] : [])],
+    "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", "https://js.stripe.com", "https://*.js.stripe.com", ...(isDev ? ["'unsafe-eval'"] : [])],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "media-src": ["'self'", "blob:", "https:"],
