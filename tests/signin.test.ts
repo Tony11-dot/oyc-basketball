@@ -6,7 +6,7 @@ import { GET as coachSession } from "@/app/api/coach/session/route";
 import { GET as listCoaches } from "@/app/api/coaches/route";
 import { COACH_COOKIE } from "@/lib/coachAuth";
 import { SESSION_COOKIE, isAuthed } from "@/lib/auth";
-import { getSettings, updateCoaches, updatePlayers, updateSettings, updateTeams } from "@/lib/db";
+import { updateCoaches, updatePlayers, updateSettings, updateTeams } from "@/lib/db";
 import { fromIp, jar, signInAsAdmin, signInAsCoach, signOut } from "./support/helpers";
 
 const L = { ar: "", he: "", en: "x" };
@@ -73,7 +73,6 @@ describe("changing the password", () => {
     expect(await isAuthed()).toBe(true);
     jar.set(SESSION_COOKIE, old);
     expect(await isAuthed()).toBe(false);
-    expect((await getSettings()).sessionEpoch).toBe(1);
   });
 });
 
@@ -108,14 +107,14 @@ describe("coach sign-in", () => {
   });
 
   it("a signed session for a coach who has since been deleted stops working", async () => {
-    signInAsCoach("coach-1");
+    await signInAsCoach("coach-1");
     expect((await (await coachSession()).json()).coach).not.toBeNull();
     await updateCoaches(() => []);
     expect((await (await coachSession()).json()).coach).toBeNull();
   });
 
   it("a coach cannot use admin routes", async () => {
-    signInAsCoach("coach-1");
+    await signInAsCoach("coach-1");
     expect((await listCoaches()).status).toBe(401);
   });
 

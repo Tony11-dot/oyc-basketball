@@ -7,7 +7,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { getCoaches } from "./db";
-import { createSession, readSession, sessionCookieOptions } from "./session";
+import { createSession, endSession, readSession, sessionCookieOptions } from "./session";
 import type { Coach } from "./types";
 
 export const COACH_COOKIE = "oyc_coach";
@@ -23,7 +23,7 @@ export async function findCoachByIdNumber(idNumber: string): Promise<Coach | und
 
 /** Sign the coach in: set the signed session cookie. Returns false when sessions are not configured. */
 export async function setCoachSession(coachId: string): Promise<boolean> {
-  const value = createSession("coach", coachId, COACH_SESSION_SECONDS);
+  const value = await createSession("coach", coachId, COACH_SESSION_SECONDS);
   if (!value) return false;
   (await cookies()).set(COACH_COOKIE, value, sessionCookieOptions(COACH_SESSION_SECONDS));
   return true;
@@ -31,13 +31,15 @@ export async function setCoachSession(coachId: string): Promise<boolean> {
 
 export async function clearCoachSession(): Promise<void> {
   const store = await cookies();
+  // The server-side record goes too, so a copied cookie stops working.
+  await endSession("coach", store.get(COACH_COOKIE)?.value);
   store.delete(COACH_COOKIE);
 }
 
 /** The signed-in coach, or null. Verifies the cookie id still maps to a coach. */
 export async function getCurrentCoach(): Promise<Coach | null> {
   const store = await cookies();
-  const id = readSession("coach", store.get(COACH_COOKIE)?.value);
+  const id = await readSession("coach", store.get(COACH_COOKIE)?.value);
   if (!id) return null;
   const coaches = await getCoaches();
   return coaches.find((c) => c.id === id) ?? null;

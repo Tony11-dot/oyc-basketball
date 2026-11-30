@@ -1,0 +1,118 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
+import { useI18n } from "@/lib/i18n/LanguageProvider";
+import { MIN_ADMIN_PASSWORD } from "@/lib/validation";
+
+interface Row {
+  id: string;
+  name: string;
+  email: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+const inputCls =
+  "h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10";
+
+/** Owner-only: add and remove the other admins (each signs in with their own email and password). */
+export function AdminUsersPanel() {
+  const { pick } = useI18n();
+  const toast = useToast();
+  const [owner, setOwner] = useState(false);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await fetch("/api/admin-users");
+    if (!res.ok) return setOwner(false); // not the owner: the panel stays hidden
+    setOwner(true);
+    setRows((await res.json()).users ?? []);
+  }, []);
+  useEffect(() => void load(), [load]);
+
+  if (!owner) return null;
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (password.length < MIN_ADMIN_PASSWORD) {
+      return toast.error(pick({ ar: "كلمة المرور قصيرة جداً (١٠ أحرف على الأقل)", he: "הסיסמה קצרה מדי (10 תווים לפחות)", en: "Password too short (10 characters at least)" }));
+    }
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin-users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+      });
+      if (res.status === 409) return toast.error(pick({ ar: "هذا البريد مستخدم", he: "האימייל כבר קיים", en: "That email already has an account" }));
+      if (!res.ok) return toast.error(pick({ ar: "تحقق من الاسم والبريد", he: "בדקו את השם והאימייל", en: "Check the name and email" }));
+      setName("");
+      setEmail("");
+      setPassword("");
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(row: Row) {
+    if (!confirm(pick({ ar: `حذف ${row.name}؟ سيُخرَج فوراً.`, he: `למחוק את ${row.name}? הוא ינותק מיד.`, en: `Remove ${row.name}? They are signed out at once.` }))) return;
+    const res = await fetch(`/api/admin-users/${row.id}`, { method: "DELETE" });
+    if (res.ok) await load();
+    else toast.error("!");
+  }
+
+  return (
+    <section className="mt-10 max-w-2xl">
+      <h2 className="text-xl font-extrabold text-ink">{pick({ ar: "المديرون", he: "מנהלים", en: "Admins" })}</h2>
+      <p className="mt-1 text-sm text-muted">
+        {pick({
+          ar: "كل مدير يدخل ببريده وكلمة مروره، وتُسجَّل تغييراته باسمه. كلمة مرورك أنت (المالك) تبقى كما هي.",
+          he: "כל מנהל נכנס עם האימייל והסיסמה שלו, ושינוייו נרשמים בשמו. הסיסמה שלך (הבעלים) נשארת כפי שהיא.",
+          en: "Each admin signs in with their own email and password, and their changes are logged under their name. Your own (owner) password stays as it is.",
+        })}
+      </p>
+
+      {rows.length > 0 && (
+        <ul className="mt-4 divide-y divide-line rounded-2xl border border-line bg-white shadow-sm">
+          {rows.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+              <span>
+                <span className="font-semibold text-ink">{r.name}</span>{" "}
+                <span className="text-muted" dir="ltr">{r.email}</span>
+              </span>
+              <button type="button" onClick={() => remove(r)} className="font-semibold text-rose-600 hover:underline">
+                {pick({ ar: "حذف", he: "הסרה", en: "Remove" })}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <form onSubmit={add} className="mt-4 space-y-3 rounded-2xl border border-line bg-white p-5 shadow-sm">
+        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder={pick({ ar: "الاسم", he: "שם", en: "Name" })} maxLength={80} />
+        <input className={inputCls} dir="ltr" type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" />
+        <input
+          className={inputCls}
+          dir="ltr"
+          type="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={pick({ ar: "كلمة مرور (١٠ أحرف على الأقل)", he: "סיסמה (10 תווים לפחות)", en: "Password (10 characters at least)" })}
+        />
+        <div className="flex justify-end">
+          <Button type="submit" disabled={saving || !name || !email || !password}>
+            {pick({ ar: "إضافة مدير", he: "הוספת מנהל", en: "Add admin" })}
+          </Button>
+        </div>
+      </form>
+    </section>
+  );
+}

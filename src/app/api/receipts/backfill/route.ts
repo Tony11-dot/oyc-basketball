@@ -1,4 +1,5 @@
 import { getReceipts, getPlayers, updatePlayers } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/guard";
 
 // POST — one-time (or occasional) reconciliation: sum every player's receipts
@@ -31,6 +32,7 @@ export async function POST() {
     }),
   );
 
+  if (updated.length) await recordAudit("receipts.backfill", `${updated.length} players raised to their receipt totals`);
   const untouched = players.filter((p) => totalsByPlayer.has(p.id) && !updated.some((u) => u.id === p.id)).length;
   return Response.json({ updated, updatedCount: updated.length, alreadyCurrentCount: untouched });
 }

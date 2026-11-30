@@ -21,6 +21,7 @@ const NAV: { href: string; key: string; icon: string; label?: Localized }[] = [
   { href: "/admin/receipts", key: "receipts", icon: "🧾", label: { ar: "الوصول", he: "קבלות", en: "Receipts" } },
   { href: "/admin/content", key: "content", icon: "✎" },
   { href: "/admin/sections", key: "sections", icon: "≣" },
+  { href: "/admin/activity", key: "activity", icon: "🕘", label: { ar: "سجل النشاط", he: "יומן פעילות", en: "Activity" } },
   { href: "/admin/settings", key: "settings", icon: "⚙" },
 ];
 

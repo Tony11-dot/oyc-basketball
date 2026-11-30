@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { getReceipts, updateReceipts, updatePlayers } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/guard";
 import type { Receipt, ReceiptMethod } from "@/lib/types";
 
@@ -61,5 +62,6 @@ export async function POST(request: Request) {
     );
   }
 
+  if (created) await recordAudit("receipt.create", `#${created.number} ${created.name} ₪${created.amount}`);
   return Response.json({ receipt: created }, { status: 201 });
 }

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
+import { AdminUsersPanel } from "@/components/admin/AdminUsersPanel";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
@@ -67,6 +68,8 @@ export default function SettingsPage() {
           </Button>
         </div>
       </form>
+
+      <AdminUsersPanel />
     </AdminShell>
   );
 }

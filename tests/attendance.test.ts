@@ -25,7 +25,7 @@ describe("attendance", () => {
   });
 
   it("a coach can take attendance for their own team only", async () => {
-    signInAsCoach("c1");
+    await signInAsCoach("c1");
     expect((await post({ teamId: "t1", date: "2026-11-01", statuses: { p1: "present" } })).status).toBe(201);
     expect((await post({ teamId: "t2", date: "2026-11-01", statuses: {} })).status).toBe(403);
   });
@@ -35,13 +35,13 @@ describe("attendance", () => {
     await post({ teamId: "t1", date: "2026-11-01", statuses: {} });
     await post({ teamId: "t2", date: "2026-11-01", statuses: {} });
     signOut();
-    signInAsCoach("c1");
+    await signInAsCoach("c1");
     const { records } = await (await get()).json();
     expect(records.map((r: { teamId: string }) => r.teamId)).toEqual(["t1"]);
   });
 
   it("a coach cannot sign a sheet as someone else", async () => {
-    signInAsCoach("c1");
+    await signInAsCoach("c1");
     const { record } = await (await post({ teamId: "t1", date: "2026-11-01", statuses: {}, coachId: "c2" })).json();
     expect(record.coachId).toBe("c1");
   });
