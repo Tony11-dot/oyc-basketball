@@ -3,10 +3,13 @@ import Stripe from "stripe";
 
 // Stripe is faked for creating payments; the real library only signs the test webhooks.
 const created: Array<Record<string, unknown>> = [];
+let liveCharge: Record<string, unknown> | null = null; // what "Stripe" says a charge looks like now
+let sessionForIntent: string | null = null;
 vi.mock("stripe", async (orig) => {
   const real = (await orig<typeof import("stripe")>()).default;
   class Fake extends real {
-    checkout = { sessions: { create: async (args: Record<string, unknown>) => (created.push(args), { id: "cs_test_1", url: "https://pay.test/x" }) } } as never;
+    checkout = { sessions: { create: async (args: Record<string, unknown>) => (created.push(args), { id: "cs_test_1", url: "https://pay.test/x" }), list: async () => ({ data: sessionForIntent ? [{ id: sessionForIntent }] : [] }) } } as never;
+    charges = { retrieve: async () => liveCharge } as never;
     paymentIntents = { create: async (args: Record<string, unknown>) => (created.push(args), { id: "pi_1", client_secret: "pi_1_secret" }), retrieve: async () => ({}) } as never;
   }
   return { default: Fake };
@@ -35,6 +38,8 @@ const reg = (over: object = {}) => ({ id: "r1", createdAt: "", status: "new", pl
 
 beforeEach(() => {
   created.length = 0;
+  liveCharge = null;
+  sessionForIntent = null;
   delete process.env.PAYMENT_PROVIDER;
 });
 
@@ -220,5 +225,100 @@ describe("Stripe webhook", () => {
     const forged = new Request("http://localhost/api/payments/webhook", { method: "POST", headers: { "stripe-signature": "t=1,v1=bad" }, body: "{}" });
     expect((await webhook(forged)).status).toBe(400);
     expect((await webhook(new Request("http://localhost/api/payments/webhook", { method: "POST", body: "{}" }))).status).toBe(400);
+  });
+});
+
+describe("refunds", () => {
+  const charge = (over: object = {}) => ({ id: "ch_1", payment_intent: "pi_9", amount: 353000, amount_refunded: 353000, currency: "ils", ...over });
+  const paid = (over: object = {}) => reg({ paymentStatus: "paid", paymentRef: "pi_9", ...over });
+  beforeEach(async () => { await (await import("@/lib/db")).updateAudit(() => []); });
+  const audits = async (db: { getAudit?: () => Promise<Array<{ action: string; target: string }>> }) => (db.getAudit ? db.getAudit() : []);
+
+  it("a full refund marks the registration refunded, keeps it, and writes an audit line", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    expect((await webhook(signedEvent("charge.refunded", charge()))).status).toBe(200);
+    const list = await db.getRegistrations();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: "r1", paymentStatus: "refunded", refundedAmount: 353000 });
+    expect((await audits(db as never)).filter((a) => a.action === "payment.refunded")).toHaveLength(1);
+  });
+
+  it("a partial refund is marked partially refunded, not paid", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.refunded", charge({ amount_refunded: 100000 })));
+    expect((await db.getRegistrations())[0]).toMatchObject({ paymentStatus: "partially_refunded", refundedAmount: 100000 });
+  });
+
+  it("a later refund of the rest turns partial into full", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.refunded", charge({ amount_refunded: 100000 })));
+    await webhook(signedEvent("charge.refunded", charge()));
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("refunded");
+  });
+
+  it("a replayed event changes nothing and adds no second audit line; an older event can't lower it", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.refunded", charge()));
+    await webhook(signedEvent("charge.refunded", charge()));
+    await webhook(signedEvent("charge.refunded", charge({ amount_refunded: 100000 })));
+    const list = await db.getRegistrations();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ paymentStatus: "refunded", refundedAmount: 353000 });
+    expect((await audits(db as never)).filter((a) => a.action === "payment.refunded")).toHaveLength(1);
+  });
+
+  it("a replayed payment event does not turn a refunded registration back into paid", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.refunded", charge()));
+    const intent = { id: "pi_9", status: "succeeded", amount: 353000, amount_received: 353000, currency: "ils", metadata: { oyc_payer: "1", oyc_player: "Kid", oyc_email: "kid@example.com" } };
+    await webhook(signedEvent("payment_intent.succeeded", intent));
+    const list = await db.getRegistrations();
+    expect(list).toHaveLength(1);
+    expect(list[0].paymentStatus).toBe("refunded");
+  });
+
+  it("finds a hosted-checkout registration through the payment id kept at payment time", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [reg()]);
+    await webhook(signedEvent("checkout.session.completed", { id: "cs_1", payment_intent: "pi_9", metadata: { registrationId: "r1" }, payment_status: "paid", amount_total: 353000, currency: "ils" }));
+    await webhook(signedEvent("charge.refunded", charge()));
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("refunded");
+  });
+
+  it("falls back to asking Stripe for the checkout session of older registrations", async () => {
+    const { webhook, db } = await routes();
+    sessionForIntent = "cs_old";
+    await db.updateRegistrations(() => [paid({ paymentRef: "cs_old" })]);
+    await webhook(signedEvent("charge.refunded", charge()));
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("refunded");
+  });
+
+  it("a refund with no matching registration deletes nothing", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid({ paymentRef: "pi_other" })]);
+    expect((await webhook(signedEvent("charge.refunded", charge()))).status).toBe(200);
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("paid");
+  });
+
+  it("charge.refund.updated reads the charge afresh, so a failed refund puts it back to paid", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.refunded", charge()));
+    liveCharge = charge({ amount_refunded: 0 });
+    await webhook(signedEvent("charge.refund.updated", { id: "re_1", charge: "ch_1", status: "failed" }));
+    expect((await db.getRegistrations())[0]).toMatchObject({ paymentStatus: "paid" });
+  });
+
+  it("is signature-checked like the other events", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    const bad = new Request("http://localhost/api/payments/webhook", { method: "POST", headers: { "stripe-signature": "t=1,v1=bad" }, body: "{}" });
+    expect((await webhook(bad)).status).toBe(400);
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("paid");
   });
 });

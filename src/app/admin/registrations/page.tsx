@@ -15,6 +15,13 @@ const STATUS_BADGE: Record<RegistrationStatus, string> = {
   archived: "bg-slate-100 text-slate-600",
 };
 
+function refundLabel(r: Registration, pick: (v: { ar: string; he: string; en: string }) => string) {
+  const amt = r.refundedAmount ? ` ${(r.refundedAmount / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ₪` : "";
+  return r.paymentStatus === "refunded"
+    ? pick({ ar: "مُسترد بالكامل", he: "הוחזר במלואו", en: "Refunded in full" }) + amt
+    : pick({ ar: "مُسترد جزئيًا", he: "הוחזר חלקית", en: "Partly refunded" }) + amt;
+}
+
 export default function RegistrationsAdmin() {
   const { t, pick } = useI18n();
   const f = t.register.form;
@@ -156,6 +163,11 @@ export default function RegistrationsAdmin() {
                   {sel.active && <td className="px-2 py-3"><SelectDot checked={sel.isSelected(r.id)} onClick={() => sel.toggle(r.id)} /></td>}
                   <td className="px-4 py-3 font-medium text-ink">
                     {playerOf(r)}
+                    {(r.paymentStatus === "refunded" || r.paymentStatus === "partially_refunded") && (
+                      <span className="ms-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                        {refundLabel(r, pick)}
+                      </span>
+                    )}
                     {r.recoveredFromPayment && (
                       <span className="ms-2 rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">
                         {pick({ ar: "دُفع — النموذج غير محفوظ", he: "שולם — הטופס לא נשמר", en: "Paid — form not saved" })}
@@ -199,6 +211,9 @@ export default function RegistrationsAdmin() {
               {open.classGrade && <Detail label={f.grade} value={open.classGrade} />}
               {open.jerseySize && <Detail label={f.jerseySize} value={open.jerseySize} ltr />}
               {open.paymentMethod && <Detail label={f.payment} value={open.paymentMethod} />}
+              {(open.paymentStatus === "refunded" || open.paymentStatus === "partially_refunded") && (
+                <Detail label={pick({ ar: "حالة الدفع", he: "מצב תשלום", en: "Payment" })} value={refundLabel(open, pick)} />
+              )}
               {open.address && <Detail label={f.address} value={open.address} />}
               {open.dateSigned && <Detail label={f.date} value={open.dateSigned} ltr />}
               <Detail label={t.admin.reg.date} value={new Date(open.createdAt).toLocaleString()} ltr />

@@ -1,5 +1,6 @@
 "use client";
 
+import { fetchWithTimeout } from "@/lib/fetchTimeout";
 import { motion } from "framer-motion";
 import { useCallback, useEffect, useState } from "react";
 import { Logo } from "@/components/ui/Logo";
@@ -68,7 +69,7 @@ export default function CoachPortal() {
     setLoginError("");
     setSigningIn(true);
     try {
-      const res = await fetch("/api/coach/login", {
+      const res = await fetchWithTimeout("/api/coach/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ idNumber }),
@@ -148,7 +149,7 @@ export default function CoachPortal() {
     if (!team || !date) return;
     setSubmitting(true);
     try {
-      const res = await fetch("/api/attendance", {
+      const res = await fetchWithTimeout("/api/attendance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ teamId: team.id, date, statuses }),

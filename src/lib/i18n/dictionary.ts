@@ -82,7 +82,7 @@ export interface Dict {
     signHelp: string;
     registerAnother: string;
     perks: string[];
-    errors: { required: string; phone: string; email: string; generic: string };
+    errors: { required: string; phone: string; email: string; generic: string; timeout: string };
     form: {
       sectionPlayer: string; sectionParents: string; sectionContact: string; sectionClub: string; sectionSign: string;
       player: string; idNumber: string; birthDate: string; phonePlayer: string;
@@ -387,7 +387,7 @@ export const dictionaries: Record<Locale, Dict> = {
       signHelp: "وقّع داخل الإطار أدناه لإكمال التسجيل.",
       registerAnother: "تسجيل شخص آخر",
       perks: ["تدريبات منتظمة", "مباريات في دوري IBBA", "روح أرثوذكسية وأخوّة"],
-      errors: { required: "حقل مطلوب", phone: "رقم هاتف غير صالح", email: "بريد إلكتروني غير صالح", generic: "حدث خطأ. حاول مجدداً." },
+      errors: { required: "حقل مطلوب", phone: "رقم هاتف غير صالح", email: "بريد إلكتروني غير صالح", generic: "حدث خطأ. حاول مجدداً.", timeout: "استغرق الطلب وقتاً طويلاً. تحقق من اتصالك ثم اضغط للمحاولة مجدداً." },
       form: {
         sectionPlayer: "بيانات اللاعب/ة", sectionParents: "بيانات الوالدين", sectionContact: "العنوان والمدرسة", sectionClub: "النادي", sectionSign: "الإقرار والتوقيع",
         player: "اسم اللاعب/ة", idNumber: "رقم الهويّة", birthDate: "تاريخ الميلاد", phonePlayer: "هاتف اللاعب/ة",
@@ -707,7 +707,7 @@ export const dictionaries: Record<Locale, Dict> = {
       signHelp: "חתמו במסגרת שלמטה כדי להשלים את ההרשמה.",
       registerAnother: "הרשמה נוספת",
       perks: ["אימונים קבועים", "משחקים בליגת IBBA", "רוח אורתודוקסית ואחווה"],
-      errors: { required: "שדה חובה", phone: "מספר טלפון לא תקין", email: "כתובת אימייל לא תקינה", generic: "אירעה שגיאה. נסו שוב." },
+      errors: { required: "שדה חובה", phone: "מספר טלפון לא תקין", email: "כתובת אימייל לא תקינה", generic: "אירעה שגיאה. נסו שוב.", timeout: "הבקשה לקחה יותר מדי זמן. בדקו את החיבור ולחצו לנסות שוב." },
       form: {
         sectionPlayer: "פרטי השחקן/ית", sectionParents: "פרטי ההורים", sectionContact: "כתובת ובית ספר", sectionClub: "מועדון", sectionSign: "הצהרה וחתימה",
         player: "שם השחקן/ית", idNumber: "מספר זהות", birthDate: "תאריך לידה", phonePlayer: "טלפון השחקן/ית",
@@ -1027,7 +1027,7 @@ export const dictionaries: Record<Locale, Dict> = {
       signHelp: "Sign in the box below to complete your registration.",
       registerAnother: "Register someone else",
       perks: ["Regular training", "Games in the IBBA league", "Orthodox spirit & brotherhood"],
-      errors: { required: "Required field", phone: "Invalid phone number", email: "Invalid email address", generic: "Something went wrong. Please try again." },
+      errors: { required: "Required field", phone: "Invalid phone number", email: "Invalid email address", generic: "Something went wrong. Please try again.", timeout: "The request took too long. Check your connection and press the button to try again." },
       form: {
         sectionPlayer: "Player details", sectionParents: "Parents", sectionContact: "Address & school", sectionClub: "Club", sectionSign: "Declaration & signature",
         player: "Player name", idNumber: "ID number", birthDate: "Date of birth", phonePlayer: "Player phone",

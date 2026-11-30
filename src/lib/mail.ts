@@ -41,6 +41,10 @@ function transporter() {
       secure: PORT === 465, // 465 = implicit TLS; 587 = STARTTLS
       requireTLS: PORT === 587,
       auth: { user: USER, pass: PASS },
+      // A stuck mail server must not hold a sign-up open (nodemailer's defaults are minutes).
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
   }
   return cached;

@@ -259,9 +259,13 @@ export interface Registration {
   jerseySize?: string;
   paymentMethod?: string;
   /** Payment lifecycle for card payments (others are settled offline). */
-  paymentStatus?: "pending" | "paid";
+  paymentStatus?: "pending" | "paid" | "refunded" | "partially_refunded";
   /** Reference id returned by the payment provider once a card payment clears. */
   paymentRef?: string;
+  /** The card payment's PaymentIntent id when `paymentRef` is a Checkout Session id (lets a refund find its registration). */
+  paymentIntentRef?: string;
+  /** Total refunded so far, in agorot (set when paymentStatus is refunded / partially_refunded). */
+  refundedAmount?: number;
   /** True when the payment webhook created this record because a paid card payment
    * never reached the form's save (tab closed). Only the payer's basics are known;
    * there is no PDF or signature, so the club contacts the family. */
