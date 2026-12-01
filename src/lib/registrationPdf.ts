@@ -12,7 +12,7 @@ import path from "path";
 import { PDFDocument, PDFRef, rgb, type PDFForm, type PDFField, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { Registration } from "./types";
-import { isPrivateBlobUrl, pdfBlobToken, resolveBlobToken } from "./blob";
+import { isPrivateBlobUrl, pdfBlobAuth, resolveBlobToken } from "./blob";
 import { DATA_DIR } from "./dataDir";
 import { fetchBin, pdfAssets } from "./pdfAssets";
 import { drawGlyphs, hasArabic, hasHebrew, toVisual } from "./pdfArabic";
@@ -238,13 +238,32 @@ export async function fillRegistrationPdf(
 /** Store the filled PDF: Vercel Blob in production, local disk in dev. Returns a
  * Blob URL when used (saved on the registration so the admin route can fetch). */
 export async function storeFilledPdf(id: string, bytes: Uint8Array): Promise<{ pdfUrl?: string }> {
-  // The private PDF store, when connected; otherwise the public store as before.
-  const privateToken = pdfBlobToken();
-  const token = privateToken ?? resolveBlobToken();
+  const { put, del } = await import("@vercel/blob");
+  // The private PDF store, when connected. Its answer is checked: without the
+  // deployment's OIDC token the SDK would fall back to the PUBLIC store's
+  // token, so a URL that isn't private is taken back down and the PDF goes the
+  // old way rather than sitting in the public store as if it were private.
+  const priv = pdfBlobAuth();
+  if (priv) {
+    try {
+      const { url } = await put(`registrations/${id}.pdf`, Buffer.from(bytes), {
+        access: "private",
+        contentType: "application/pdf",
+        addRandomSuffix: true,
+        ...priv,
+      });
+      if (isPrivateBlobUrl(url)) return { pdfUrl: url };
+      console.error(`[registrations] the private PDF store answered with a non-private URL for ${id}; storing it the old way`);
+      await del(url, { token: resolveBlobToken() }).catch(() => {});
+    } catch (e) {
+      console.error(`[registrations] the private PDF store refused ${id}; storing it the old way:`, e);
+    }
+  }
+  // The public store as before (or the local disk in dev): a sign-up never fails over storage.
+  const token = resolveBlobToken();
   if (token) {
-    const { put } = await import("@vercel/blob");
     const { url } = await put(`registrations/${id}.pdf`, Buffer.from(bytes), {
-      access: privateToken ? "private" : "public",
+      access: "public",
       contentType: "application/pdf",
       addRandomSuffix: true,
       token,
@@ -261,10 +280,10 @@ export async function loadFilledPdf(reg: Registration): Promise<Uint8Array | nul
   if (reg.pdfUrl) {
     try {
       if (isPrivateBlobUrl(reg.pdfUrl)) {
-        const token = pdfBlobToken();
-        if (token) {
+        const priv = pdfBlobAuth();
+        if (priv) {
           const { get } = await import("@vercel/blob");
-          const res = await get(reg.pdfUrl, { access: "private", token, useCache: false });
+          const res = await get(reg.pdfUrl, { access: "private", useCache: false, ...priv });
           if (res && res.statusCode === 200) return new Uint8Array(await new Response(res.stream).arrayBuffer());
         }
       } else {
@@ -286,12 +305,13 @@ export async function loadFilledPdf(reg: Registration): Promise<Uint8Array | nul
  * storage hiccup is logged and never undoes the delete the admin asked for. */
 export async function deleteStoredPdf(reg: Registration): Promise<void> {
   if (reg.pdfUrl) {
-    // A private URL goes with the PDF token only; a public one with the public token only.
-    const token = isPrivateBlobUrl(reg.pdfUrl) ? pdfBlobToken() : resolveBlobToken();
-    if (token) {
+    // A private URL goes with the PDF store's credentials only; a public one with the public token only.
+    const publicToken = resolveBlobToken();
+    const auth = isPrivateBlobUrl(reg.pdfUrl) ? pdfBlobAuth() : publicToken ? { token: publicToken } : undefined;
+    if (auth) {
       try {
         const { del } = await import("@vercel/blob");
-        await del(reg.pdfUrl, { token });
+        await del(reg.pdfUrl, auth);
       } catch (e) {
         console.error(`[registrations] could not delete the stored PDF of ${reg.id}:`, e);
       }

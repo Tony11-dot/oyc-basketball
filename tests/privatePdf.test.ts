@@ -9,9 +9,14 @@ const PDF = new TextEncoder().encode("%PDF-1.7 fake");
 const puts: { path: string; opts: Record<string, unknown> }[] = [];
 const gets: { url: string; opts: Record<string, unknown> }[] = [];
 const dels: { url: string; opts: Record<string, unknown> }[] = [];
+// How the mocked private store answers: a private URL (normal), a public one
+// (the SDK fell back to the public token), or an error.
+const store = { privateAnswer: "private" as "private" | "public" | "error" };
 vi.mock("@vercel/blob", () => ({
   put: async (path: string, _b: unknown, opts: Record<string, unknown>) => {
     puts.push({ path, opts });
+    if (opts.access === "private" && store.privateAnswer === "error") throw new Error("store refused");
+    if (opts.access === "private" && store.privateAnswer === "public") return { url: PUB_URL };
     return { url: opts.access === "private" ? PRIV_URL : PUB_URL };
   },
   get: async (url: string, opts: Record<string, unknown>) => {
@@ -33,7 +38,8 @@ import { signInAsAdmin } from "./support/helpers";
 
 const reg = (id: string, pdfUrl?: string) => ({ id, createdAt: "", status: "new", playerName: id, email: "a@b.co", pdfUrl }) as never;
 const clear = () => {
-  for (const k of ["BLOB_READ_WRITE_TOKEN", "PDF_BLOB_READ_WRITE_TOKEN", "BACKUP_TOKEN", "OTHER_READ_WRITE_TOKEN"]) delete process.env[k];
+  for (const k of ["BLOB_READ_WRITE_TOKEN", "PDF_BLOB_READ_WRITE_TOKEN", "PDF_BLOB_STORE_ID", "BACKUP_TOKEN", "OTHER_READ_WRITE_TOKEN"]) delete process.env[k];
+  store.privateAnswer = "private";
 };
 
 beforeEach(() => {
@@ -56,6 +62,59 @@ describe("storing", () => {
     const r = await storeFilledPdf("a", PDF);
     expect(r.pdfUrl).toBe(PUB_URL);
     expect(puts[0].opts).toMatchObject({ access: "public", token: PUB });
+  });
+});
+
+describe("a private store connected by id (Vercel's default: PDF_BLOB_STORE_ID, signed with the deployment's OIDC token)", () => {
+  it("puts PRIVATE by store id, with no token at all", async () => {
+    process.env.PDF_BLOB_STORE_ID = "store_PRIVATE";
+    process.env.BLOB_READ_WRITE_TOKEN = PUB;
+    const r = await storeFilledPdf("b", PDF);
+    expect(r.pdfUrl).toBe(PRIV_URL);
+    expect(puts).toHaveLength(1);
+    expect(puts[0].opts).toMatchObject({ access: "private", storeId: "store_PRIVATE" });
+    expect(puts[0].opts).not.toHaveProperty("token");
+  });
+
+  it("reads and deletes a private URL by store id", async () => {
+    process.env.PDF_BLOB_STORE_ID = "store_PRIVATE";
+    process.env.BLOB_READ_WRITE_TOKEN = PUB;
+    expect(new TextDecoder().decode((await loadFilledPdf(reg("b", PRIV_URL)))!)).toContain("%PDF-");
+    expect(gets[0]).toMatchObject({ url: PRIV_URL, opts: { access: "private", storeId: "store_PRIVATE" } });
+    expect(gets[0].opts).not.toHaveProperty("token");
+    await deleteStoredPdf(reg("b", PRIV_URL));
+    expect(dels[0]).toEqual({ url: PRIV_URL, opts: { storeId: "store_PRIVATE" } });
+  });
+
+  it("a read-write token, when there is one, wins over the store id", async () => {
+    process.env.PDF_BLOB_STORE_ID = "store_PRIVATE";
+    process.env.PDF_BLOB_READ_WRITE_TOKEN = PRIV;
+    await storeFilledPdf("b", PDF);
+    expect(puts[0].opts).toMatchObject({ access: "private", token: PRIV });
+    expect(puts[0].opts).not.toHaveProperty("storeId");
+  });
+
+  it("an answer that isn't private is taken back down, and the PDF is stored the old way", async () => {
+    process.env.PDF_BLOB_STORE_ID = "store_PRIVATE";
+    process.env.BLOB_READ_WRITE_TOKEN = PUB;
+    store.privateAnswer = "public";
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await storeFilledPdf("b", PDF);
+    expect(dels[0]).toEqual({ url: PUB_URL, opts: { token: PUB } });
+    expect(puts[1].opts).toMatchObject({ access: "public", token: PUB });
+    expect(r.pdfUrl).toBe(PUB_URL);
+    err.mockRestore();
+  });
+
+  it("a refusal from the private store never fails the sign-up", async () => {
+    process.env.PDF_BLOB_STORE_ID = "store_PRIVATE";
+    process.env.BLOB_READ_WRITE_TOKEN = PUB;
+    store.privateAnswer = "error";
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await storeFilledPdf("b", PDF);
+    expect(r.pdfUrl).toBe(PUB_URL);
+    expect(puts[1].opts).toMatchObject({ access: "public" });
+    err.mockRestore();
   });
 });
 

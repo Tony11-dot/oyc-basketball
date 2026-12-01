@@ -21,12 +21,20 @@ export function resolveBlobToken(): string | undefined {
   return undefined;
 }
 
-/** The token of the PRIVATE store that holds the signed registration PDFs
+/** How to reach the PRIVATE store that holds the signed registration PDFs
  * (connected to the project with the env prefix PDF_BLOB). Read by exact name
- * only, never scanned for: undefined = no private store yet, and PDFs keep
- * going to the public store as before. */
-export function pdfBlobToken(): string | undefined {
-  return process.env.PDF_BLOB_READ_WRITE_TOKEN || undefined;
+ * only, never scanned for. Vercel connects a new private store by its id
+ * (PDF_BLOB_STORE_ID) and signs the calls with the deployment's own OIDC token;
+ * an older connection may carry a read-write token (PDF_BLOB_READ_WRITE_TOKEN)
+ * instead. Undefined = no private store yet, and PDFs keep going to the public
+ * store as before. */
+export type PdfBlobAuth = { token: string } | { storeId: string };
+export function pdfBlobAuth(): PdfBlobAuth | undefined {
+  const token = process.env.PDF_BLOB_READ_WRITE_TOKEN?.trim();
+  if (token) return { token };
+  const storeId = process.env.PDF_BLOB_STORE_ID?.trim();
+  if (storeId) return { storeId };
+  return undefined;
 }
 
 /** A private blob's URL host is `<store>.private.blob.vercel-storage.com`. */
