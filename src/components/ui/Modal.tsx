@@ -1,9 +1,10 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/cn";
+import { useIsClient } from "@/lib/browserStore";
 
 interface ModalProps {
   open: boolean;
@@ -17,8 +18,7 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
   // Render into <body> via a portal so a transformed ancestor (e.g. a
   // framer-motion section) can never become the containing block for our
   // position:fixed overlay and squish it.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsClient();
 
   useEffect(() => {
     if (!open) return;

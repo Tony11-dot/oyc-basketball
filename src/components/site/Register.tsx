@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { loadStripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
@@ -45,6 +45,9 @@ interface FormValues {
 
 type PayFn = (opts: { email?: string; playerName?: string; guardianName?: string; phone?: string }) => Promise<{ error?: string; paymentIntentId?: string }>;
 type PayRef = React.MutableRefObject<PayFn | null>;
+
+const newSubmissionId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 
 const todayISO = () => {
   const d = new Date();
@@ -106,14 +109,14 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
   // submit again, this payment is reused — the card is never charged twice.
   const paidIntent = useRef<string | undefined>(undefined);
   // One id for this filled-in form, kept across retries (see the registrations route).
-  const submissionId = useRef<string>(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+  // Made on first submit and cleared when the form is reset.
+  const submissionId = useRef<string | null>(null);
 
   const {
     register,
     handleSubmit,
     reset,
     setValue,
-    watch,
     control,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
@@ -128,7 +131,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
   // Prefill the date on the client to avoid an SSR/CSR mismatch.
   useEffect(() => setValue("dateSigned", todayISO()), [setValue]);
 
-  const paymentMethod = watch("paymentMethod");
+  const paymentMethod = useWatch({ control, name: "paymentMethod" });
   const isCard = paymentMethod === CARD_VALUE;
 
   // ---- Signature pad --------------------------------------------------------
@@ -183,13 +186,13 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     setPayError("");
     paidIntent.current = undefined;
     // A new form is a new registration: a fresh id.
-    submissionId.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+    submissionId.current = null;
     clearSig();
     reset();
     setValue("dateSigned", todayISO());
   }
 
-  const onSubmit = handleSubmit(async (values) => {
+  async function submit(values: FormValues) {
     let bad = false;
     if (!consent) { setConsentError(true); bad = true; }
     if (!signed) { setSigError(true); bad = true; }
@@ -223,6 +226,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     }
 
     const signature = canvasRef.current?.toDataURL("image/png");
+    submissionId.current ??= newSubmissionId();
     const payload = { ...values, dateSigned: toDisplayDate(values.dateSigned), signature, paymentIntentId, submissionId: submissionId.current };
 
     try {
@@ -246,7 +250,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
           });
           if (pay.ok) {
             const { url } = await pay.json();
-            if (url) { window.location.href = url; return; }
+            if (url) { window.location.assign(url); return; }
           }
         } catch {
           /* provider not ready — fall through to success */
@@ -258,7 +262,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
       // A hung request ends here with a clear message; the button is live again to retry.
       toast.error(isTimeout(e) ? t.register.errors.timeout : t.register.errors.generic);
     }
-  });
+  }
 
   const reqErr = (name: keyof FormValues) => (errors[name] ? t.register.errors.required : undefined);
   const phoneErr = (name: keyof FormValues) =>
@@ -331,7 +335,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
             ) : (
               <motion.form
                 key="form"
-                onSubmit={onSubmit}
+                onSubmit={(e) => handleSubmit(submit)(e)}
                 noValidate
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -527,31 +531,34 @@ function StripePaymentField({ payRef, onChange }: { payRef: PayRef; onChange: ()
   const elements = useElements();
   const { t } = useI18n();
 
-  payRef.current = async (payer) => {
-    if (!stripe || !elements) return { error: "not_ready" };
-    const { error: submitErr } = await elements.submit();
-    if (submitErr) return { error: submitErr.message };
-    let res: Response;
-    try {
-      res = await fetchWithTimeout("/api/payments/intent", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payer),
+  useEffect(() => {
+    payRef.current = async (payer) => {
+      if (!stripe || !elements) return { error: "not_ready" };
+      const { error: submitErr } = await elements.submit();
+      if (submitErr) return { error: submitErr.message };
+      let res: Response;
+      try {
+        res = await fetchWithTimeout("/api/payments/intent", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payer),
+        });
+      } catch (e) {
+        return { error: isTimeout(e) ? t.register.errors.timeout : t.register.errors.generic };
+      }
+      if (!res.ok) return { error: "payment_unavailable" };
+      const { clientSecret } = await res.json();
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        clientSecret,
+        confirmParams: { return_url: window.location.href },
+        redirect: "if_required",
       });
-    } catch (e) {
-      return { error: isTimeout(e) ? t.register.errors.timeout : t.register.errors.generic };
-    }
-    if (!res.ok) return { error: "payment_unavailable" };
-    const { clientSecret } = await res.json();
-    const { error, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      clientSecret,
-      confirmParams: { return_url: window.location.href },
-      redirect: "if_required",
-    });
-    if (error) return { error: error.message };
-    return { paymentIntentId: paymentIntent?.id };
-  };
+      if (error) return { error: error.message };
+      return { paymentIntentId: paymentIntent?.id };
+    };
+    return () => { payRef.current = null; };
+  }, [payRef, stripe, elements, t]);
 
   return <PaymentElement onChange={onChange} options={{ layout: "tabs" }} />;
 }

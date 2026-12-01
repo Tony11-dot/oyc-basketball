@@ -119,7 +119,6 @@ export async function buildReceiptPdf(baseUrl: string, receipt: Receipt): Promis
   // Amount value large, on the left side of the block.
   const amtSize = 22;
   const amtVisual = toVisual(amountText);
-  const amtW = font.widthOfTextAtSize(amtVisual, amtSize);
   drawGlyphs(page, font, amtVisual, left + 24, cardBottom + amtH / 2 - amtSize / 2 + 4, amtSize, NAVY);
 
   // ---- Signature line -------------------------------------------------------

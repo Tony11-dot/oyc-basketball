@@ -57,13 +57,14 @@ export default function ReceiptsAdmin() {
 
   // Selecting a player prefills the amount with their remaining balance
   // (still editable) — but never overwrites something already typed in.
-  useEffect(() => {
-    if (!player || amount.trim() !== "") return;
-    const fee = player.feeAmount ?? defaultFee;
-    const remaining = Math.max(fee - Math.min(player.paidAmount ?? 0, fee), 0);
+  function choosePlayer(id: string | null) {
+    setPlayerId(id);
+    const picked = id ? players.find((p) => p.id === id) : null;
+    if (!picked || amount.trim() !== "") return;
+    const fee = picked.feeAmount ?? defaultFee;
+    const remaining = Math.max(fee - Math.min(picked.paidAmount ?? 0, fee), 0);
     if (remaining > 0) setAmount(String(remaining));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player]);
+  }
 
   const dtf = useMemo(() => new Intl.DateTimeFormat(locale === "ar" ? "ar" : locale === "he" ? "he" : "en-GB", { day: "2-digit", month: "short", year: "numeric" }), [locale]);
   const methodLabel = (m: string) => pick(METHODS.find((x) => x.value === m)?.label ?? { ar: m, he: m, en: m });
@@ -187,7 +188,7 @@ export default function ReceiptsAdmin() {
 
           <div className="block">
             <span className="mb-1 block text-xs font-semibold text-ink">{pick({ ar: "استلمنا من", he: "התקבל מ", en: "Received from" })}</span>
-            <PlayerPicker players={players} teams={teams} value={playerId} onChange={setPlayerId} />
+            <PlayerPicker players={players} teams={teams} value={playerId} onChange={choosePlayer} />
           </div>
 
           <label className="block">

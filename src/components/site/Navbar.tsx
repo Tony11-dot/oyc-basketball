@@ -26,7 +26,9 @@ export function Navbar({ sections = SECTIONS_DEFAULT }: { sections?: string[] })
   // that renders nothing (e.g. an empty gallery), so no link ever goes nowhere.
   const [present, setPresent] = useState<string[] | null>(null);
   useEffect(() => {
-    setPresent(sections.filter((id) => document.getElementById(id)));
+    // The page is only in the DOM after mount, so look on the next frame.
+    const frame = requestAnimationFrame(() => setPresent(sections.filter((id) => document.getElementById(id))));
+    return () => cancelAnimationFrame(frame);
   }, [sections]);
   const SECTIONS = (present ?? sections) as SectionId[];
 

@@ -17,6 +17,13 @@ interface Row {
 const inputCls =
   "h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10";
 
+/** The admin list, or null when the signed-in admin is not the owner (the panel stays hidden). */
+async function fetchAdminUsers(): Promise<Row[] | null> {
+  const res = await fetch("/api/admin-users");
+  if (!res.ok) return null;
+  return (await res.json()).users ?? [];
+}
+
 /** Owner-only: add and remove the other admins (each signs in with their own email and password). */
 export function AdminUsersPanel() {
   const { pick } = useI18n();
@@ -29,12 +36,20 @@ export function AdminUsersPanel() {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/admin-users");
-    if (!res.ok) return setOwner(false); // not the owner: the panel stays hidden
-    setOwner(true);
-    setRows((await res.json()).users ?? []);
+    const users = await fetchAdminUsers();
+    setOwner(users !== null);
+    if (users) setRows(users);
   }, []);
-  useEffect(() => void load(), [load]);
+  // First load applies its result from the promise callback, never synchronously in the effect.
+  useEffect(() => {
+    let live = true;
+    fetchAdminUsers().then((users) => {
+      if (!live) return;
+      setOwner(users !== null);
+      if (users) setRows(users);
+    });
+    return () => { live = false; };
+  }, []);
 
   if (!owner) return null;
 

@@ -79,7 +79,8 @@ export default function GamesAdmin() {
   });
 
   // ---- Derived list ---------------------------------------------------------
-  const now = Date.now();
+  // Fixed when the page opens: "upcoming" vs "past" must not shift between renders.
+  const [now] = useState(() => Date.now());
   const dtf = useMemo(() => new Intl.DateTimeFormat(locale === "ar" ? "ar" : locale === "he" ? "he" : "en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" }), [locale]);
   const ttf = useMemo(() => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }), []);
 

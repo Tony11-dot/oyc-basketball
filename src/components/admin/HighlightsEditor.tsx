@@ -43,7 +43,6 @@ function VideoUpload({ value, onChange }: { value?: string; onChange: (url: stri
     <div className="flex items-center gap-4">
       <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-black">
         {value ? (
-          // eslint-disable-next-line jsx-a11y/media-has-caption
           <video src={value} muted className="h-full w-full object-cover" />
         ) : (
           <span className="text-2xl text-muted">🎬</span>
@@ -123,7 +122,6 @@ export function HighlightsEditor({ highlights, onChange, onEditingChange }: { hi
                 {h.poster ? (
                   <Thumb src={h.poster} fallback={kind(h)} className="h-full w-full" />
                 ) : h.videoUrl ? (
-                  // eslint-disable-next-line jsx-a11y/media-has-caption
                   <video src={h.videoUrl} muted className="h-full w-full object-cover" />
                 ) : (
                   <div className="grid h-full w-full place-items-center text-3xl text-white/40">{kind(h)}</div>

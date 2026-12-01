@@ -51,7 +51,6 @@ export default function AttendanceAdmin() {
     });
   }, []);
 
-  const playerById = (id: string) => players.find((p) => p.id === id);
   const coachById = (id: string) => coaches.find((c) => c.id === id);
   const team = teams.find((tm) => tm.id === teamId) ?? null;
 
@@ -74,9 +73,10 @@ export default function AttendanceAdmin() {
     return m;
   }, [records]);
 
-  const teamPlayers: Player[] = team
-    ? team.playerIds.map(playerById).filter((p): p is Player => !!p)
-    : [];
+  const teamPlayers = useMemo<Player[]>(
+    () => (team ? team.playerIds.map((id) => players.find((p) => p.id === id)).filter((p): p is Player => !!p) : []),
+    [team, players],
+  );
 
   // ---- All the stats, computed once ----------------------------------------
   const stats = useMemo(() => {
