@@ -14,6 +14,7 @@ import { registrationFeeAgorot } from "@/lib/fees";
 import type { RegisterContent } from "@/lib/types";
 import { SectionBg } from "./SectionBg";
 import { cn } from "@/lib/cn";
+import { fetchWithTimeout, isTimeout, SLOW_FORM_TIMEOUT_MS } from "@/lib/fetchTimeout";
 
 // The credit-card option value (matches the PDF/dropdown string).
 const CARD_VALUE = "بطاقة اعتماد";
@@ -221,11 +222,11 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     const payload = { ...values, dateSigned: toDisplayDate(values.dateSigned), signature, paymentIntentId };
 
     try {
-      const res = await fetch("/api/registrations", {
+      const res = await fetchWithTimeout("/api/registrations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-      });
+      }, SLOW_FORM_TIMEOUT_MS);
       if (!res.ok) throw new Error("request failed");
       const data = await res.json();
 
@@ -234,7 +235,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
       // completes and the fee is settled offline.
       if (card && !stripeReady && data?.registration?.id) {
         try {
-          const pay = await fetch("/api/payments/checkout", {
+          const pay = await fetchWithTimeout("/api/payments/checkout", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ registrationId: data.registration.id, customerName: values.playerName, customerEmail: values.email }),
@@ -249,8 +250,9 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
       }
 
       setDone(true);
-    } catch {
-      toast.error(t.register.errors.generic);
+    } catch (e) {
+      // A hung request ends here with a clear message; the button is live again to retry.
+      toast.error(isTimeout(e) ? t.register.errors.timeout : t.register.errors.generic);
     }
   });
 
@@ -519,16 +521,22 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
 function StripePaymentField({ payRef, onChange }: { payRef: PayRef; onChange: () => void }) {
   const stripe = useStripe();
   const elements = useElements();
+  const { t } = useI18n();
 
   payRef.current = async (payer) => {
     if (!stripe || !elements) return { error: "not_ready" };
     const { error: submitErr } = await elements.submit();
     if (submitErr) return { error: submitErr.message };
-    const res = await fetch("/api/payments/intent", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payer),
-    });
+    let res: Response;
+    try {
+      res = await fetchWithTimeout("/api/payments/intent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payer),
+      });
+    } catch (e) {
+      return { error: isTimeout(e) ? t.register.errors.timeout : t.register.errors.generic };
+    }
     if (!res.ok) return { error: "payment_unavailable" };
     const { clientSecret } = await res.json();
     const { error, paymentIntent } = await stripe.confirmPayment({

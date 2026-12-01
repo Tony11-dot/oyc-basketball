@@ -86,7 +86,7 @@ export async function createPaymentIntent(
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new PaymentNotConfiguredError();
   const Stripe = (await import("stripe")).default;
-  const stripe = new Stripe(key);
+  const stripe = new Stripe(key, { timeout: 12_000, maxNetworkRetries: 1 });
   const intent = await stripe.paymentIntents.create({
     amount,
     currency: CURRENCY.toLowerCase(),
@@ -109,7 +109,7 @@ export async function verifyPaymentIntent(id: string): Promise<{ paid: boolean }
   if (!key) return { paid: false };
   try {
     const Stripe = (await import("stripe")).default;
-    const stripe = new Stripe(key);
+    const stripe = new Stripe(key, { timeout: 12_000, maxNetworkRetries: 1 });
     const intent = await stripe.paymentIntents.retrieve(id);
     // Expected fee comes from the admin-set amount (falls back to the default).
     const expected = registrationFeeAgorot((await getContent()).register?.feeAmount);
@@ -138,7 +138,7 @@ export async function createCheckout(req: CheckoutRequest): Promise<CheckoutResu
       const key = process.env.STRIPE_SECRET_KEY;
       if (!key) throw new PaymentNotConfiguredError();
       const Stripe = (await import("stripe")).default;
-      const stripe = new Stripe(key);
+      const stripe = new Stripe(key, { timeout: 12_000, maxNetworkRetries: 1 });
       const sep = req.returnUrl.includes("?") ? "&" : "?";
       const session = await stripe.checkout.sessions.create({
         mode: "payment",

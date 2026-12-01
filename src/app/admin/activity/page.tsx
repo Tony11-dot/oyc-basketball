@@ -15,6 +15,7 @@ const ACTIONS: Record<string, { ar: string; he: string; en: string }> = {
   "registration.delete": { ar: "حذف تسجيل", he: "מחיקת הרשמה", en: "Deleted registration" },
   "registration.recovered": { ar: "تسجيل مُستعاد من دفعة", he: "הרשמה ששוחזרה מתשלום", en: "Registration recovered from a payment" },
   "payment.paid": { ar: "دفعة مؤكدة", he: "תשלום אושר", en: "Payment confirmed" },
+  "payment.refunded": { ar: "استرداد دفعة", he: "החזר תשלום", en: "Payment refunded" },
   "player.create": { ar: "إضافة لاعب", he: "הוספת שחקן", en: "Added player" },
   "player.update": { ar: "تعديل لاعب", he: "עדכון שחקן", en: "Updated player" },
   "player.delete": { ar: "حذف لاعب", he: "מחיקת שחקן", en: "Deleted player" },
