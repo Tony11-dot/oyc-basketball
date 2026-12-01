@@ -61,11 +61,11 @@ describe("registration emails (nodemailer 10, JSON transport)", () => {
     expect(first.attachments).toHaveLength(1);
   });
 
-  it("keeps the club-mailbox fallback for SMTP_USER (kept on purpose until the owner confirms it in Vercel)", async () => {
+  it("has no built-in mailbox: without SMTP_USER, mail is off", async () => {
     const { mail, sent } = await mailWith({ SMTP_PASS: "x" });
-    expect(mail.mailEnabled()).toBe(true);
+    expect(mail.mailEnabled()).toBe(false);
     await mail.sendRegistrationEmails(reg);
-    expect(sent[1].to).toBe("said_abu_a@hotmail.com");
+    expect(sent).toHaveLength(0);
   });
 
   it("does nothing without SMTP_PASS", async () => {

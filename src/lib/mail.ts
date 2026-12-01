@@ -16,9 +16,8 @@ import type { Registration } from "./types";
 
 const HOST = process.env.SMTP_HOST || "smtp-mail.outlook.com";
 const PORT = Number(process.env.SMTP_PORT || 587);
-// The club mailbox stays as the fallback until SMTP_USER is confirmed in Vercel: production may rely on it,
-// and without it every registration email would stop silently. Remove once SMTP_USER is set there.
-const USER = process.env.SMTP_USER || "said_abu_a@hotmail.com";
+// The sending mailbox comes only from SMTP_USER (set in Vercel); with it or SMTP_PASS missing, mail is off.
+const USER = process.env.SMTP_USER ?? "";
 const PASS = process.env.SMTP_PASS;
 const FROM = process.env.MAIL_FROM || `OBA Nazareth <${USER}>`;
 const ADMIN_TO = process.env.MAIL_TO || USER;
