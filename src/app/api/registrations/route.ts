@@ -1,3 +1,4 @@
+import { deleteStoredPdf } from "@/lib/registrationPdf";
 import { randomUUID } from "crypto";
 import { getRegistrations, updateRegistrations } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
@@ -60,6 +61,15 @@ export async function POST(request: Request) {
     typeof (body as Record<string, unknown>).paymentIntentId === "string"
       ? ((body as Record<string, unknown>).paymentIntentId as string)
       : undefined;
+  // One id per filled-in form (sent again on every retry). A retry whose first
+  // answer got lost (cash, cheque: no payment to recognise it by) gets the saved
+  // registration back instead of a second one.
+  const rawSubmission = (body as Record<string, unknown>).submissionId;
+  const submissionId = typeof rawSubmission === "string" && /^[A-Za-z0-9-]{8,64}$/.test(rawSubmission) ? rawSubmission : undefined;
+  if (submissionId) {
+    const earlier = (await getRegistrations()).find((r) => r.submissionId === submissionId);
+    if (earlier) return Response.json({ registration: publicRegistration(earlier), duplicate: true });
+  }
   let paymentStatus: Registration["paymentStatus"];
   let paymentRef: string | undefined;
   if (paymentIntentId) {
@@ -100,15 +110,27 @@ export async function POST(request: Request) {
     pdfUrl,
     paymentStatus,
     paymentRef,
+    ...(submissionId ? { submissionId } : {}),
   };
 
   // A webhook placeholder for this payment is replaced, not duplicated. It is
   // looked for again here, inside the lock: the webhook may have created it while
   // the PDF above was being drawn.
-  await updateRegistrations((list) => [
-    registration,
-    ...list.filter((r) => r.id !== registration.id && !(r.recoveredFromPayment && paymentRef && r.paymentRef === paymentRef)),
-  ]);
+  // Checked again inside the lock: two retries arriving together must not both save.
+  let alreadySaved: Registration | undefined;
+  await updateRegistrations((list) => {
+    alreadySaved = submissionId ? list.find((r) => r.submissionId === submissionId) : undefined;
+    if (alreadySaved) return list;
+    return [
+      registration,
+      ...list.filter((r) => r.id !== registration.id && !(r.recoveredFromPayment && paymentRef && r.paymentRef === paymentRef)),
+    ];
+  });
+  if (alreadySaved) {
+    // This attempt's PDF belongs to nobody: remove it, send no second email.
+    if (registration.pdfUrl && registration.pdfUrl !== alreadySaved.pdfUrl) await deleteStoredPdf(registration);
+    return Response.json({ registration: publicRegistration(alreadySaved), duplicate: true });
+  }
 
   // Confirmation + club notification with the filled PDF attached. Never throws;
   // awaited so the serverless function stays alive through the SMTP exchange.

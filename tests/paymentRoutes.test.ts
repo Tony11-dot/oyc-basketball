@@ -322,3 +322,47 @@ describe("refunds", () => {
     expect((await db.getRegistrations())[0].paymentStatus).toBe("paid");
   });
 });
+
+describe("cash and cheque sign-ups are saved once, even when the form retries", () => {
+  const cash = {
+    playerName: "Kid", idNumber: "123456789", birthDate: "2012-03-04", phonePlayer: "050-1234567", fatherName: "F", motherName: "M",
+    phoneFather: "052-1111111", phoneMother: "054-2222222", email: "kid@example.com", address: "Nazareth", school: "S", classGrade: "7",
+    jerseySize: "M", paymentMethod: "نقدا", guardianName: "Dad", dateSigned: "02/01/2026",
+  };
+
+  it("a retry with the same form id returns the saved registration instead of a second one", async () => {
+    const { db } = await routes();
+    const { POST } = await import("@/app/api/registrations/route");
+    await db.updateRegistrations(() => []);
+    const first = await POST(json("4.0.0.1", { ...cash, submissionId: "form-aaaa-1111" }));
+    expect(first.status).toBe(201);
+    const again = await POST(json("4.0.0.1", { ...cash, submissionId: "form-aaaa-1111" }));
+    const body = await again.json();
+    expect(body.duplicate).toBe(true);
+    expect(body.registration.id).toBe((await first.clone().json()).registration.id);
+    expect(await db.getRegistrations()).toHaveLength(1);
+  });
+
+  it("two retries arriving together still end with one registration", async () => {
+    const { db } = await routes();
+    const { POST } = await import("@/app/api/registrations/route");
+    await db.updateRegistrations(() => []);
+    await Promise.all([
+      POST(json("4.0.0.2", { ...cash, submissionId: "form-bbbb-2222" })),
+      POST(json("4.0.0.2", { ...cash, submissionId: "form-bbbb-2222" })),
+    ]);
+    expect(await db.getRegistrations()).toHaveLength(1);
+  });
+
+  it("a new form (new id) is a new registration, and an id that isn't a plain token is ignored", async () => {
+    const { db } = await routes();
+    const { POST } = await import("@/app/api/registrations/route");
+    await db.updateRegistrations(() => []);
+    await POST(json("4.0.0.3", { ...cash, submissionId: "form-cccc-3333" }));
+    await POST(json("4.0.0.3", { ...cash, submissionId: "form-dddd-4444" }));
+    await POST(json("4.0.0.3", { ...cash, submissionId: "<script>" }));
+    const list = await db.getRegistrations();
+    expect(list).toHaveLength(3);
+    expect(list.filter((r) => r.submissionId === undefined)).toHaveLength(1);
+  });
+});
