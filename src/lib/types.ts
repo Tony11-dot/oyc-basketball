@@ -262,6 +262,9 @@ export interface Registration {
   paymentStatus?: "pending" | "paid" | "refunded" | "partially_refunded";
   /** Reference id returned by the payment provider once a card payment clears. */
   paymentRef?: string;
+  /** One id per filled-in form, sent again on every retry: a retry after a lost
+   * answer (cash, cheque) returns this registration instead of saving a second. */
+  submissionId?: string;
   /** The card payment's PaymentIntent id when `paymentRef` is a Checkout Session id (lets a refund find its registration). */
   paymentIntentRef?: string;
   /** Total refunded so far, in agorot (set when paymentStatus is refunded / partially_refunded). */

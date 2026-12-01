@@ -105,6 +105,8 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
   // registration then fails (no signal, a server hiccup) and the family presses
   // submit again, this payment is reused — the card is never charged twice.
   const paidIntent = useRef<string | undefined>(undefined);
+  // One id for this filled-in form, kept across retries (see the registrations route).
+  const submissionId = useRef<string>(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
   const {
     register,
@@ -180,6 +182,8 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     setConsent(false);
     setPayError("");
     paidIntent.current = undefined;
+    // A new form is a new registration: a fresh id.
+    submissionId.current = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
     clearSig();
     reset();
     setValue("dateSigned", todayISO());
@@ -219,7 +223,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
     }
 
     const signature = canvasRef.current?.toDataURL("image/png");
-    const payload = { ...values, dateSigned: toDisplayDate(values.dateSigned), signature, paymentIntentId };
+    const payload = { ...values, dateSigned: toDisplayDate(values.dateSigned), signature, paymentIntentId, submissionId: submissionId.current };
 
     try {
       const res = await fetchWithTimeout("/api/registrations", {
