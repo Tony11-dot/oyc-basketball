@@ -1,3 +1,4 @@
+import { bumped } from "@/lib/version";
 import { updateReceipts, updatePlayers } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/guard";
@@ -23,7 +24,7 @@ export async function DELETE(
   if (removed.playerId) {
     const takeBack = removed.amount;
     await updatePlayers((list) =>
-      list.map((p) => (p.id === removed!.playerId ? { ...p, paidAmount: Math.max((p.paidAmount ?? 0) - takeBack, 0) } : p)),
+      list.map((p) => (p.id === removed!.playerId ? bumped({ ...p, paidAmount: Math.max((p.paidAmount ?? 0) - takeBack, 0) }) : p)),
     );
   }
 

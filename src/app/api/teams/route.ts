@@ -4,6 +4,7 @@ import { isAuthed } from "@/lib/auth";
 import { requireAdmin } from "@/lib/guard";
 import { localized, parseMatches, strList } from "@/lib/api";
 import type { Team } from "@/lib/types";
+import { bumped, isStale, staleResponse } from "@/lib/version";
 
 // GET — list teams. Public callers get enabled ones sorted; an admin passes ?all=1
 // to include teams hidden from the site (for anyone else the flag is ignored).
@@ -33,8 +34,10 @@ export async function POST(request: Request) {
 
   let saved: Team | undefined;
   let existed = false;
+  let stale = false;
   await updateTeams((list) => {
     const i = list.findIndex((t) => t.id === id);
+    if (i >= 0 && isStale(list[i], body.version)) return ((stale = true), list);
     saved = {
       id,
       name: localized(body.name),
@@ -52,7 +55,9 @@ export async function POST(request: Request) {
       enabled: body.enabled === undefined ? true : Boolean(body.enabled),
       order: typeof body.order === "number" ? body.order : i >= 0 ? list[i].order : maxOrder + 1,
       createdAt: i >= 0 ? list[i].createdAt : new Date().toISOString(),
+      version: i >= 0 ? list[i].version : undefined,
     };
+    saved = bumped(saved);
     if (i >= 0) {
       existed = true;
       const next = [...list];
@@ -61,5 +66,6 @@ export async function POST(request: Request) {
     }
     return [...list, saved];
   });
+  if (stale) return staleResponse();
   return Response.json({ team: saved }, { status: existed ? 200 : 201 });
 }

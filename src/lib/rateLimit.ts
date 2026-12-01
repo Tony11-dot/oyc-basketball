@@ -42,9 +42,14 @@ export function clientIp(request: Request): string {
   return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";
 }
 
-/** Count one try for this visitor and say whether it is allowed. */
-export async function checkLimit({ name, limit, windowSeconds }: Limit, request: Request): Promise<LimitResult> {
-  const key = `rl:${name}:${clientIp(request)}`;
+/** Count one try for this visitor (by address) and say whether it is allowed. */
+export const checkLimit = (limit: Limit, request: Request): Promise<LimitResult> => countTry(limit, clientIp(request));
+
+/** Count one try against one account (not an address), so guessing at it from many addresses is limited too. */
+export const checkAccountLimit = (limit: Limit, accountId: string): Promise<LimitResult> => countTry(limit, `account:${accountId}`);
+
+async function countTry({ name, limit, windowSeconds }: Limit, who: string): Promise<LimitResult> {
+  const key = `rl:${name}:${who}`;
   const now = Date.now();
   if (useRedis) {
     try {
@@ -81,6 +86,8 @@ export const LIMITS = {
   adminLogin: { name: "admin-login", limit: 8, windowSeconds: 10 * 60 },
   coachLogin: { name: "coach-login", limit: 10, windowSeconds: 10 * 60 },
   passwordChange: { name: "password-change", limit: 6, windowSeconds: 10 * 60 },
+  // Every try at a second-step code (right or wrong), counted per account.
+  secondStep: { name: "second-step", limit: 10, windowSeconds: 15 * 60 },
   // A family registers a few children at most; a gym tablet shared by many
   // families still fits. Each registration costs a PDF, storage and two emails.
   registration: { name: "registration", limit: 20, windowSeconds: 60 * 60 },

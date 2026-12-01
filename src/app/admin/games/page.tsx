@@ -7,6 +7,7 @@ import { ViewToggle, TapChevron, AutosaveBar, DetailPanel, useSelection, SelectM
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
+import { saveJson, withVersions } from "@/lib/saveJson";
 import type { Localized, Match, Team } from "@/lib/types";
 
 const emptyLoc = (): Localized => ({ ar: "", he: "", en: "" });
@@ -59,15 +60,15 @@ export default function GamesAdmin() {
   // inline editor is open; failures throw so autosave shows the error and
   // retries. No refetch: in-flight keystrokes are never overwritten.
   const persist = useCallback(async (v: Team[], prev: Team[]): Promise<Team[]> => {
-    const headers = { "Content-Type": "application/json" };
     const changed = v.filter((tm) => {
       const before = prev.find((p) => p.id === tm.id);
       return !before || JSON.stringify(before.matches) !== JSON.stringify(tm.matches);
     });
-    await Promise.all(changed.map((tm) => fetch(`/api/teams/${tm.id}`, { method: "PATCH", headers, body: JSON.stringify({ matches: tm.matches }) }).then((r) => {
-      if (!r.ok) throw new Error(`save failed: ${r.status}`);
-    })));
-    return v;
+    // The server numbers every change; adopt the new numbers so the next save starts from them.
+    const versions = new Map<string, number | undefined>();
+    await Promise.all(changed.map(async (tm) => versions.set(tm.id, (await saveJson<{ team: Team }>(`/api/teams/${tm.id}`, "PATCH", { matches: tm.matches, version: tm.version })).team.version)));
+    setTeams((cur) => withVersions(cur, versions));
+    return withVersions(v, versions);
   }, []);
 
   const { saveState, undo, canUndo } = useAutosave({

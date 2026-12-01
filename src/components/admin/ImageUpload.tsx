@@ -1,11 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { upload as blobUpload } from "@vercel/blob/client";
 import { ImageBlock } from "@/components/ui/ImageBlock";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/cn";
+import { UploadRefused, WRONG_TYPE, uploadFile } from "@/lib/uploadFile";
 
 // Uploads an image and reports the resulting URL. In production it goes straight
 // from the browser to Vercel Blob (so large photos work); locally it falls back
@@ -22,39 +22,16 @@ export function ImageUpload({
   className?: string;
 }) {
   const toast = useToast();
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   async function upload(file: File) {
     setBusy(true);
     try {
-      // Use an ASCII-safe upload path. The original file name may contain Hebrew
-      // or special characters, which Safari rejects when the Blob client puts the
-      // path in a request header ("string did not match the expected pattern").
-      // Blob adds a unique suffix server-side, so a generic name is fine.
-      const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/svg+xml": "svg" } as Record<string, string>)[file.type] || "jpg";
-      const safePath = `uploads/photo.${ext}`;
-
-      // Try direct-to-Blob (production). Returns 501 locally → fall back.
-      try {
-        const blob = await blobUpload(safePath, file, {
-          access: "public",
-          handleUploadUrl: "/api/upload",
-        });
-        onChange(blob.url);
-        return;
-      } catch {
-        // fall through to local server upload
-      }
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload-local", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? t.admin.imageUpload.failed);
-      onChange(data.url);
+      onChange(await uploadFile(file, "photo"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t.admin.imageUpload.failed);
+      toast.error(e instanceof UploadRefused ? pick(WRONG_TYPE) : e instanceof Error && e.message ? e.message : t.admin.imageUpload.failed);
     } finally {
       setBusy(false);
     }

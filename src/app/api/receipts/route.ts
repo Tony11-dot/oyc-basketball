@@ -1,3 +1,4 @@
+import { bumped } from "@/lib/version";
 import { randomUUID } from "crypto";
 import { getReceipts, updateReceipts, updatePlayers } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
   if (playerId && created) {
     const paidNow = created.amount;
     await updatePlayers((list) =>
-      list.map((p) => (p.id === playerId ? { ...p, paidAmount: (p.paidAmount ?? 0) + paidNow } : p)),
+      list.map((p) => (p.id === playerId ? bumped({ ...p, paidAmount: (p.paidAmount ?? 0) + paidNow }) : p)),
     );
   }
 

@@ -14,6 +14,7 @@ import { AutosaveBar } from "@/components/admin/EntityList";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
+import { saveJson } from "@/lib/saveJson";
 import { dictText, editableTextKeys } from "@/lib/i18n/dictionary";
 import type { Block, BlocksPosition, GalleryImage, HistoricSection, Highlight, Localized, Person, RegisterContent, SiteContent, TextStyle } from "@/lib/types";
 import { STYLE_KEYS } from "@/lib/textStyle";
@@ -73,21 +74,22 @@ export default function ContentAdmin() {
 
   const persist = useCallback(async (v: CV, prev: CV): Promise<CV> => {
     if (!v.content) return v;
-    const res = await fetch("/api/content", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(v.content) });
-    if (!res.ok) throw new Error();
+    const { content: saved } = await saveJson<{ content: SiteContent }>("/api/content", "PATCH", v.content);
     // Sync highlights (own store): delete removed, create new, patch the rest.
     const removed = prev.highlights.filter((o) => !v.highlights.some((h) => h.id === o.id));
     await Promise.all(removed.map((h) => fetch(`/api/highlights/${h.id}`, { method: "DELETE" })));
     await Promise.all(v.highlights.map((h) => {
-      const body = JSON.stringify({ videoUrl: h.videoUrl ?? "", embedUrl: h.embedUrl ?? "", poster: h.poster ?? "", caption: h.caption, aspectRatio: h.aspectRatio ?? "" });
+      const body = { videoUrl: h.videoUrl ?? "", embedUrl: h.embedUrl ?? "", poster: h.poster ?? "", caption: h.caption, aspectRatio: h.aspectRatio ?? "" };
       const isNew = h.id.startsWith("new-");
-      return fetch(isNew ? "/api/highlights" : `/api/highlights/${h.id}`, { method: isNew ? "POST" : "PATCH", headers: { "Content-Type": "application/json" }, body });
+      return isNew ? saveJson("/api/highlights", "POST", body) : saveJson(`/api/highlights/${h.id}`, "PATCH", { ...body, version: h.version });
     }));
     const fresh = await fetch("/api/highlights").then((r) => r.json());
     const nextHl: Highlight[] = fresh.highlights ?? [];
     setHighlights(nextHl);
+    // The server numbered the content; adopt it without touching anything typed meanwhile.
+    setContent((c) => (c ? { ...c, version: saved.version } : c));
     setPreviewKey((k) => k + 1);
-    return { content: v.content, highlights: nextHl };
+    return { content: { ...v.content, version: saved.version }, highlights: nextHl };
   }, []);
 
   const { saveState, undo, canUndo } = useAutosave({

@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type SaveState = "idle" | "saving" | "saved" | "error";
+import { StaleError } from "./saveJson";
+
+export type SaveState = "idle" | "saving" | "saved" | "error" | "conflict";
 
 /**
  * Debounced autosave with an undo stack. The page owns `value` (via useState);
@@ -63,8 +65,9 @@ export function useAutosave<T>({
       setSaveState("saved");
       if (clearTmr.current) clearTimeout(clearTmr.current);
       clearTmr.current = setTimeout(() => setSaveState((st) => (st === "saved" ? "idle" : st)), 1600);
-    } catch {
-      setSaveState("error");
+    } catch (e) {
+      // "conflict": someone else changed the item first; retrying cannot help, a reload can.
+      setSaveState(e instanceof StaleError ? "conflict" : "error");
     } finally {
       saving.current = false;
       // Edits that landed mid-save → run once more.
