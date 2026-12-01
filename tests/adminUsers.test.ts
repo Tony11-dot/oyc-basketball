@@ -154,9 +154,9 @@ describe("audit trail", () => {
   it("a save that changes nothing (autosave) adds no line; an edit does", async () => {
     await signInAsAdmin();
     const body = { id: "p2", name: { en: "Lee" }, feeAmount: 3530 };
-    await savePlayer(jsonRequest(body));
-    await savePlayer(jsonRequest(body));
-    await savePlayer(jsonRequest({ ...body, paidAmount: 100 }));
+    await savePlayer(jsonRequest(body)); // created: version 1
+    await savePlayer(jsonRequest({ ...body, version: 1 })); // unchanged: still version 1
+    await savePlayer(jsonRequest({ ...body, paidAmount: 100, version: 1 }));
     expect((await trail()).filter((e) => e.action.startsWith("player."))).toHaveLength(2);
   });
 

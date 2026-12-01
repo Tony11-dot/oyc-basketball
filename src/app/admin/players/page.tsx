@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { DateField } from "@/components/ui/Calendar";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
+import { saveJson, withVersions } from "@/lib/saveJson";
 import { registrationFee } from "@/lib/fees";
 import type { Localized, Player, SiteContent } from "@/lib/types";
 
@@ -74,7 +75,6 @@ export default function PlayersAdmin() {
   // a detail sheet is open, retries can't duplicate, and no refetch ever
   // overwrites keystrokes typed while a save is in flight.
   const persist = useCallback(async (list: Player[], prev: Player[]): Promise<Player[]> => {
-    const headers = { "Content-Type": "application/json" };
     const removed = prev.filter((o) => !list.some((p) => p.id === o.id));
     await Promise.all(removed.map((p) => fetch(`/api/players/${p.id}`, { method: "DELETE" }).then((r) => {
       if (!r.ok && r.status !== 404) throw new Error(`delete failed: ${r.status}`);
@@ -83,10 +83,11 @@ export default function PlayersAdmin() {
       const before = prev.find((o) => o.id === p.id);
       return !before || JSON.stringify(before) !== JSON.stringify(p);
     });
-    await Promise.all(changed.map((p) => fetch("/api/players", { method: "POST", headers, body: JSON.stringify(p) }).then((r) => {
-      if (!r.ok) throw new Error(`save failed: ${r.status}`);
-    })));
-    return list;
+    // The server numbers every change; adopt the new numbers so the next save starts from them.
+    const versions = new Map<string, number | undefined>();
+    await Promise.all(changed.map(async (p) => versions.set(p.id, (await saveJson<{ player: Player }>("/api/players", "POST", p)).player.version)));
+    setPlayers((cur) => withVersions(cur, versions));
+    return withVersions(list, versions);
   }, []);
 
   const { saveState, undo, canUndo } = useAutosave({

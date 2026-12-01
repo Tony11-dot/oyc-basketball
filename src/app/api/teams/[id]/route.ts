@@ -2,6 +2,7 @@ import { updateTeams } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
 import { localizedWith, parseMatches } from "@/lib/api";
 import type { Team } from "@/lib/types";
+import { bumped, isStale, staleResponse } from "@/lib/version";
 
 // PATCH — update a team (admin only).
 export async function PATCH(
@@ -19,9 +20,11 @@ export async function PATCH(
   }
 
   let updated: Team | undefined;
+  let stale = false;
   await updateTeams((list) =>
     list.map((t) => {
       if (t.id !== id) return t;
+      if (isStale(t, body.version)) return ((stale = true), t);
       updated = {
         ...t,
         name: localizedWith(body.name, t.name),
@@ -43,10 +46,11 @@ export async function PATCH(
         enabled: body.enabled != null ? Boolean(body.enabled) : t.enabled,
         order: typeof body.order === "number" ? body.order : t.order,
       };
-      return updated;
+      return (updated = JSON.stringify(t) !== JSON.stringify(updated) ? bumped(updated) : t);
     }),
   );
 
+  if (stale) return staleResponse();
   if (!updated) return Response.json({ error: "Not found" }, { status: 404 });
   return Response.json({ team: updated });
 }

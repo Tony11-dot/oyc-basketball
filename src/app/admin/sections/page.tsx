@@ -5,6 +5,7 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
+import { STALE_TOAST, StaleError, saveJson } from "@/lib/saveJson";
 import type { SiteContent } from "@/lib/types";
 
 // Every reorderable / hideable page section (matches the home page + nav tabs).
@@ -13,7 +14,7 @@ type SId = (typeof SECTION_IDS)[number];
 
 export default function SectionsAdmin() {
   const toast = useToast();
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   const [content, setContent] = useState<SiteContent | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -54,15 +55,11 @@ export default function SectionsAdmin() {
     if (!content) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/content", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(content),
-      });
-      if (!res.ok) throw new Error();
+      const { content: saved } = await saveJson<{ content: SiteContent }>("/api/content", "PATCH", content);
+      setContent((c) => (c ? { ...c, version: saved.version } : c)); // the next save starts from the new number
       toast.success(t.admin.toasts.saved);
-    } catch {
-      toast.error(t.admin.toasts.saveError);
+    } catch (e) {
+      toast.error(e instanceof StaleError ? pick(STALE_TOAST) : t.admin.toasts.saveError);
     } finally {
       setSaving(false);
     }

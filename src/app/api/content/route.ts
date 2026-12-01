@@ -1,6 +1,7 @@
 import { getContent, updateContent } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
 import type { SiteContent } from "@/lib/types";
+import { bumped, isStale, staleResponse } from "@/lib/version";
 
 // GET — public site content.
 export async function GET() {
@@ -20,22 +21,28 @@ export async function PATCH(request: Request) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const updated = await updateContent((c) => ({
-    hero: { ...c.hero, ...(body.hero ?? {}) },
-    footer: { ...c.footer, ...(body.footer ?? {}) },
-    styles: body.styles ?? c.styles,
-    overrides: body.overrides ?? c.overrides,
-    blocks: body.blocks ?? c.blocks,
-    blocksPosition: body.blocksPosition ?? c.blocksPosition,
-    gallery: body.gallery ?? c.gallery,
-    staff: body.staff ?? c.staff,
-    volunteers: body.volunteers ?? c.volunteers,
-    historic: body.historic ?? c.historic,
-    register: body.register ?? c.register,
-    backgrounds: body.backgrounds ?? c.backgrounds,
-    sectionOrder: body.sectionOrder ?? c.sectionOrder,
-    hiddenSections: body.hiddenSections ?? c.hiddenSections,
-  }));
+  let stale = false;
+  const updated = await updateContent((c) => {
+    if (isStale(c, body.version)) return ((stale = true), c);
+    return bumped({
+      version: c.version,
+      hero: { ...c.hero, ...(body.hero ?? {}) },
+      footer: { ...c.footer, ...(body.footer ?? {}) },
+      styles: body.styles ?? c.styles,
+      overrides: body.overrides ?? c.overrides,
+      blocks: body.blocks ?? c.blocks,
+      blocksPosition: body.blocksPosition ?? c.blocksPosition,
+      gallery: body.gallery ?? c.gallery,
+      staff: body.staff ?? c.staff,
+      volunteers: body.volunteers ?? c.volunteers,
+      historic: body.historic ?? c.historic,
+      register: body.register ?? c.register,
+      backgrounds: body.backgrounds ?? c.backgrounds,
+      sectionOrder: body.sectionOrder ?? c.sectionOrder,
+      hiddenSections: body.hiddenSections ?? c.hiddenSections,
+    });
+  });
 
+  if (stale) return staleResponse();
   return Response.json({ content: updated });
 }

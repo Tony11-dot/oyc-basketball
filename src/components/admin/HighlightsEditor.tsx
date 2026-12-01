@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { upload as blobUpload } from "@vercel/blob/client";
 import type { Highlight, Localized } from "@/lib/types";
 import { ImageUpload } from "@/components/admin/ImageUpload";
 import { LocalizedField } from "@/components/admin/LocalizedField";
@@ -9,6 +8,7 @@ import { ViewToggle, Thumb, TapChevron, type ViewMode } from "@/components/admin
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
+import { UploadRefused, WRONG_TYPE, uploadFile } from "@/lib/uploadFile";
 
 const emptyLocalized = (): Localized => ({ ar: "", he: "", en: "" });
 
@@ -24,30 +24,16 @@ const ASPECTS = [
 // preview.
 function VideoUpload({ value, onChange }: { value?: string; onChange: (url: string) => void }) {
   const toast = useToast();
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
   async function upload(file: File) {
     setBusy(true);
     try {
-      const ext = ({ "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" } as Record<string, string>)[file.type] || "mp4";
-      const safePath = `uploads/clip.${ext}`;
-      try {
-        const blob = await blobUpload(safePath, file, { access: "public", handleUploadUrl: "/api/upload" });
-        onChange(blob.url);
-        return;
-      } catch {
-        // fall through to local upload
-      }
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/upload-local", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? t.admin.imageUpload.failed);
-      onChange(data.url);
+      onChange(await uploadFile(file, "clip"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t.admin.imageUpload.failed);
+      toast.error(e instanceof UploadRefused ? pick(WRONG_TYPE) : e instanceof Error && e.message ? e.message : t.admin.imageUpload.failed);
     } finally {
       setBusy(false);
     }

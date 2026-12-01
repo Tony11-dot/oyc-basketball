@@ -12,6 +12,7 @@ import { registrationFee } from "@/lib/fees";
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
+import { saveJson, withVersions } from "@/lib/saveJson";
 import { PlayerReceipts } from "@/components/admin/PlayerReceipts";
 import { DateField } from "@/components/ui/Calendar";
 import type { Coach, Localized, Match, Player, SiteContent, Team } from "@/lib/types";
@@ -24,6 +25,15 @@ type TeamTab = "settings" | "players" | "coaches" | "games" | "finances";
 
 const initialOf = (name: Localized, fallback = "?") =>
   (name.ar || name.he || name.en || "").trim().charAt(0) || fallback;
+
+/** The fields of `tm` that differ from `before`: what a field-level PATCH sends. */
+function changedKeys(tm: Team, before: Team): Partial<Team> {
+  const patch: Record<string, unknown> = {};
+  (Object.keys(tm) as (keyof Team)[]).forEach((key) => {
+    if (JSON.stringify(tm[key]) !== JSON.stringify(before[key])) patch[key] = tm[key];
+  });
+  return patch;
+}
 
 export default function TeamsAdmin() {
   const { t, pick } = useI18n();
@@ -199,9 +209,9 @@ export default function TeamsAdmin() {
   // so autosave shows the error and retries. No refetch: state is never
   // overwritten, so keystrokes typed while a save is in flight survive.
   const persist = useCallback(async (v: Composite, prev: Composite): Promise<Composite> => {
-    const headers = { "Content-Type": "application/json" };
     const deleted = (res: Response) => { if (!res.ok && res.status !== 404) throw new Error(`delete failed: ${res.status}`); };
-    const saved = (res: Response) => { if (!res.ok) throw new Error(`save failed: ${res.status}`); };
+    // The server numbers every change; adopt the new numbers so the next save starts from them.
+    const versions = { players: new Map<string, number | undefined>(), coaches: new Map<string, number | undefined>(), teams: new Map<string, number | undefined>() };
     const diff = <T extends { id: string }>(cur: T[], before: T[]) =>
       cur.filter((x) => {
         const b = before.find((o) => o.id === x.id);
@@ -219,8 +229,8 @@ export default function TeamsAdmin() {
     // points at a player that doesn't exist yet (the read side drops dangling
     // roster ids, so writing the team first could lose the attachment).
     await Promise.all([
-      ...diff(v.players, prev.players).map((p) => fetch("/api/players", { method: "POST", headers, body: JSON.stringify(p) }).then(saved)),
-      ...diff(v.coaches, prev.coaches).map((c) => fetch("/api/coaches", { method: "POST", headers, body: JSON.stringify(c) }).then(saved)),
+      ...diff(v.players, prev.players).map(async (p) => versions.players.set(p.id, (await saveJson<{ player: Player }>("/api/players", "POST", p)).player.version)),
+      ...diff(v.coaches, prev.coaches).map(async (c) => versions.coaches.set(c.id, (await saveJson<{ coach: Coach }>("/api/coaches", "POST", c)).coach.version)),
     ]);
     // Existing teams are saved with a field-level PATCH (only the keys that
     // actually changed in this tab), never the whole cached object — so a save
@@ -229,17 +239,18 @@ export default function TeamsAdmin() {
     // Games admin page). New teams don't exist on the server yet, so they still
     // need a full create via POST.
     await Promise.all(
-      diff(v.teams, prev.teams).map((tm) => {
+      diff(v.teams, prev.teams).map(async (tm) => {
         const before = prev.teams.find((p) => p.id === tm.id);
-        if (!before) return fetch("/api/teams", { method: "POST", headers, body: JSON.stringify(tm) }).then(saved);
-        const patch: Record<string, unknown> = {};
-        (Object.keys(tm) as (keyof Team)[]).forEach((key) => {
-          if (JSON.stringify(tm[key]) !== JSON.stringify(before[key])) patch[key] = tm[key];
-        });
-        return fetch(`/api/teams/${tm.id}`, { method: "PATCH", headers, body: JSON.stringify(patch) }).then(saved);
+        const { team } = before
+          ? await saveJson<{ team: Team }>(`/api/teams/${tm.id}`, "PATCH", { ...changedKeys(tm, before), version: before.version })
+          : await saveJson<{ team: Team }>("/api/teams", "POST", tm);
+        versions.teams.set(tm.id, team.version);
       }),
     );
-    return v;
+    setPlayers((cur) => withVersions(cur, versions.players));
+    setCoaches((cur) => withVersions(cur, versions.coaches));
+    setTeams((cur) => withVersions(cur, versions.teams));
+    return { players: withVersions(v.players, versions.players), coaches: withVersions(v.coaches, versions.coaches), teams: withVersions(v.teams, versions.teams) };
   }, []);
 
   const { saveState, undo, canUndo } = useAutosave({

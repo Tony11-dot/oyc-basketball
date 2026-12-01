@@ -16,7 +16,8 @@ GitHub: `Tony11-dot/oyc-basketball` (**public** — never put a password, token 
 | Variable | Value | Needed for |
 |---|---|---|
 | `ADMIN_PASSWORD` | a strong password, 12+ characters | admin login (required: there is no built-in one) |
-| `ADMIN_TOKEN` | a long random string (32+ characters) | signs admin and coach sessions (required; changing it signs everyone out). Sessions are also recorded in Redis, so logout and password changes really end them |
+| `ADMIN_TOKEN` | a long random string (32+ characters) | signs admin and coach sessions (required; changing it signs everyone out). Sessions are also recorded in Redis, so logout and password changes really end them. It is also the root the admin two-step secrets are encrypted under (HKDF, own label): after changing it, each admin who turned two-step on must turn it on again |
+| `ADMIN_2FA_RESET_CODE` | optional; set only when needed, 16+ random characters, a new value each time | the owner's way back when the phone and backup codes are gone: sign in with the password and this value as the code, once; it turns the owner's two-step off |
 | `SMTP_HOST` | `smtp-mail.outlook.com` | email |
 | `SMTP_PORT` | `587` | email |
 | `SMTP_USER` | the club mailbox (no built-in default) | email |

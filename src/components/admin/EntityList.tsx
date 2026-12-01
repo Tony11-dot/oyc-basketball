@@ -14,9 +14,10 @@ export function AutosaveBar({ saveState, onUndo, canUndo }: { saveState: SaveSta
     saveState === "saving" ? pick({ ar: "جارٍ الحفظ…", he: "שומר…", en: "Saving…" })
     : saveState === "saved" ? pick({ ar: "تم الحفظ", he: "נשמר", en: "Saved" })
     : saveState === "error" ? pick({ ar: "فشل الحفظ", he: "השמירה נכשלה", en: "Save failed" })
+    : saveState === "conflict" ? pick({ ar: "عدّل شخص آخر هذا العنصر. أعد التحميل.", he: "מישהו אחר שינה את הפריט. טענו מחדש.", en: "Someone else changed this. Reload." })
     : pick({ ar: "حفظ تلقائي", he: "שמירה אוטומטית", en: "Auto-saves" });
   const tone =
-    saveState === "error" ? "bg-rose-50 text-rose-600"
+    saveState === "error" || saveState === "conflict" ? "bg-rose-50 text-rose-600"
     : saveState === "saved" ? "bg-emerald-50 text-emerald-700"
     : "bg-surface text-muted";
   return (
@@ -35,6 +36,15 @@ export function AutosaveBar({ saveState, onUndo, canUndo }: { saveState: SaveSta
         {saveState === "saved" && <span aria-hidden>✓</span>}
         {label}
       </span>
+      {saveState === "conflict" && (
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="inline-flex items-center rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-600 transition hover:border-rose-500"
+        >
+          {pick({ ar: "إعادة تحميل", he: "טעינה מחדש", en: "Reload" })}
+        </button>
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/guard";
 import { localized } from "@/lib/api";
 import { publicPlayer, type Player } from "@/lib/types";
 import { playerLabel } from "@/lib/api";
+import { bumped, isStale, staleResponse } from "@/lib/version";
 
 // GET — list all players in the shared roster. Visitors only get the public
 // fields (name, number, photo); contact details, birth dates and fees are for
@@ -46,18 +47,25 @@ export async function POST(request: Request) {
 
   let existed = false;
   let changed = true;
+  let stale = false;
+  let saved = player;
   await updatePlayers((list) => {
     const i = list.findIndex((p) => p.id === id);
     if (i >= 0) {
       existed = true;
-      // The admin form autosaves; an unchanged save is not worth a line in the trail.
-      changed = JSON.stringify(list[i]) !== JSON.stringify(player);
+      if (isStale(list[i], body.version)) return ((stale = true), list);
+      // The admin form autosaves; an unchanged save is not worth a line in the trail
+      // (or a new version).
+      changed = JSON.stringify({ ...list[i], version: undefined }) !== JSON.stringify(player);
+      if (!changed) return ((saved = list[i]), list);
       const next = [...list];
-      next[i] = player;
+      next[i] = saved = bumped({ ...player, version: list[i].version });
       return next;
     }
-    return [...list, player];
+    saved = bumped(player);
+    return [...list, saved];
   });
-  if (changed) await recordAudit(existed ? "player.update" : "player.create", playerLabel(player));
-  return Response.json({ player }, { status: existed ? 200 : 201 });
+  if (stale) return staleResponse();
+  if (changed) await recordAudit(existed ? "player.update" : "player.create", playerLabel(saved));
+  return Response.json({ player: saved }, { status: existed ? 200 : 201 });
 }

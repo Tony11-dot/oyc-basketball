@@ -3,6 +3,7 @@ import { getCoaches, updateCoaches } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
 import { localized } from "@/lib/api";
 import type { Coach } from "@/lib/types";
+import { bumped, isStale, staleResponse } from "@/lib/version";
 
 // GET — list all coaches in the shared pool (admin only: ID numbers double as
 // login credentials, so this must not be public).
@@ -38,15 +39,22 @@ export async function POST(request: Request) {
   };
 
   let existed = false;
+  let stale = false;
+  let saved = coach;
   await updateCoaches((list) => {
     const i = list.findIndex((c) => c.id === id);
     if (i >= 0) {
       existed = true;
+      if (isStale(list[i], body.version)) return ((stale = true), list);
+      // An unchanged autosave is not a change: same version back.
+      if (JSON.stringify({ ...list[i], version: undefined }) === JSON.stringify(coach)) return ((saved = list[i]), list);
       const next = [...list];
-      next[i] = coach;
+      next[i] = saved = bumped({ ...coach, version: list[i].version });
       return next;
     }
-    return [...list, coach];
+    saved = bumped(coach);
+    return [...list, saved];
   });
-  return Response.json({ coach }, { status: existed ? 200 : 201 });
+  if (stale) return staleResponse();
+  return Response.json({ coach: saved }, { status: existed ? 200 : 201 });
 }

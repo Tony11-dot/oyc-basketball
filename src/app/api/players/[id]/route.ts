@@ -3,6 +3,7 @@ import { updatePlayers, updateTeams } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
 import { localizedWith, playerLabel } from "@/lib/api";
 import type { Player } from "@/lib/types";
+import { bumped, isStale, staleResponse } from "@/lib/version";
 
 // PATCH — update a player (admin only).
 export async function PATCH(
@@ -21,9 +22,11 @@ export async function PATCH(
 
   let updated: Player | undefined;
   let changed = false;
+  let stale = false;
   await updatePlayers((list) =>
     list.map((p) => {
       if (p.id !== id) return p;
+      if (isStale(p, body.version)) return ((stale = true), p);
       updated = {
         ...p,
         name: localizedWith(body.name, p.name),
@@ -39,10 +42,11 @@ export async function PATCH(
         paidAmount: typeof body.paidAmount === "number" ? body.paidAmount : p.paidAmount,
       };
       changed = JSON.stringify(p) !== JSON.stringify(updated);
-      return updated;
+      return (updated = changed ? bumped(updated) : p);
     }),
   );
 
+  if (stale) return staleResponse();
   if (!updated) return Response.json({ error: "Not found" }, { status: 404 });
   if (changed) await recordAudit("player.update", playerLabel(updated as Player));
   return Response.json({ player: updated });

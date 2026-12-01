@@ -9,6 +9,8 @@ import { ViewToggle, Thumb, TapChevron, AutosaveBar, DetailPanel, useSelection, 
 import { Button } from "@/components/ui/Button";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useAutosave } from "@/lib/useAutosave";
+import { STALE_TOAST, StaleError, saveJson, withVersions } from "@/lib/saveJson";
+import { useToast } from "@/components/ui/Toast";
 import type { Coach, Localized, Team } from "@/lib/types";
 
 const emptyLoc = (): Localized => ({ ar: "", he: "", en: "" });
@@ -23,6 +25,7 @@ const initialOf = (name: Localized, fallback = "?") =>
 // editor. A coach's ID number is their login to the attendance portal.
 export default function CoachesAdmin() {
   const { t, pick } = useI18n();
+  const toast = useToast();
   const [coaches, setCoaches] = useState<Coach[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -45,20 +48,29 @@ export default function CoachesAdmin() {
 
   // Attaching/detaching writes straight through to the team (not autosaved via
   // this page's own diff), since it mutates a different entity than the one
-  // this page's persist() tracks.
+  // this page's persist() tracks. The team is saved with the version this page
+  // loaded and keeps the version the server gives back; a team someone else
+  // changed meanwhile is refused (409) and the old roster is put back on screen.
+  async function saveTeam(updated: Team) {
+    const before = teams.find((tm) => tm.id === updated.id);
+    setTeams((list) => list.map((tm) => (tm.id === updated.id ? updated : tm)));
+    try {
+      const { team } = await saveJson<{ team: Team }>("/api/teams", "POST", updated);
+      setTeams((list) => list.map((tm) => (tm.id === team.id ? { ...tm, version: team.version } : tm)));
+    } catch (e) {
+      if (before) setTeams((list) => list.map((tm) => (tm.id === before.id ? before : tm)));
+      toast.error(e instanceof StaleError ? pick(STALE_TOAST) : "!");
+    }
+  }
   async function attachTeam(coachId: string, teamId: string) {
     const team = teams.find((tm) => tm.id === teamId);
     if (!team || (team.coachIds ?? []).includes(coachId)) return;
-    const updated = { ...team, coachIds: [...(team.coachIds ?? []), coachId] };
-    setTeams((list) => list.map((tm) => (tm.id === teamId ? updated : tm)));
-    await fetch("/api/teams", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updated) });
+    await saveTeam({ ...team, coachIds: [...(team.coachIds ?? []), coachId] });
   }
   async function detachTeam(coachId: string, teamId: string) {
     const team = teams.find((tm) => tm.id === teamId);
     if (!team) return;
-    const updated = { ...team, coachIds: (team.coachIds ?? []).filter((id) => id !== coachId) };
-    setTeams((list) => list.map((tm) => (tm.id === teamId ? updated : tm)));
-    await fetch("/api/teams", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updated) });
+    await saveTeam({ ...team, coachIds: (team.coachIds ?? []).filter((id) => id !== coachId) });
   }
 
   const update = (id: string, patch: Partial<Coach>) =>
@@ -86,7 +98,6 @@ export default function CoachesAdmin() {
   // permanent (POST upserts), so saving is safe mid-edit and retries can't
   // duplicate; no refetch ever overwrites in-flight keystrokes.
   const persist = useCallback(async (list: Coach[], prev: Coach[]): Promise<Coach[]> => {
-    const headers = { "Content-Type": "application/json" };
     const removed = prev.filter((o) => !list.some((c) => c.id === o.id));
     await Promise.all(removed.map((c) => fetch(`/api/coaches/${c.id}`, { method: "DELETE" }).then((r) => {
       if (!r.ok && r.status !== 404) throw new Error(`delete failed: ${r.status}`);
@@ -95,10 +106,11 @@ export default function CoachesAdmin() {
       const before = prev.find((o) => o.id === c.id);
       return !before || JSON.stringify(before) !== JSON.stringify(c);
     });
-    await Promise.all(changed.map((c) => fetch("/api/coaches", { method: "POST", headers, body: JSON.stringify(c) }).then((r) => {
-      if (!r.ok) throw new Error(`save failed: ${r.status}`);
-    })));
-    return list;
+    // The server numbers every change; adopt the new numbers so the next save starts from them.
+    const versions = new Map<string, number | undefined>();
+    await Promise.all(changed.map(async (c) => versions.set(c.id, (await saveJson<{ coach: Coach }>("/api/coaches", "POST", c)).coach.version)));
+    setCoaches((cur) => withVersions(cur, versions));
+    return withVersions(list, versions);
   }, []);
 
   const { saveState, undo, canUndo } = useAutosave({

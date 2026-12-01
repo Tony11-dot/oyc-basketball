@@ -1,3 +1,4 @@
+import { bumped } from "@/lib/version";
 import { getReceipts, getPlayers, updatePlayers } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { requireAdmin } from "@/lib/guard";
@@ -28,7 +29,7 @@ export async function POST() {
       const before = p.paidAmount ?? 0;
       if (receiptTotal <= before) return p;
       updated.push({ id: p.id, name: p.name.ar || p.name.he || p.name.en || p.id, from: before, to: receiptTotal });
-      return { ...p, paidAmount: receiptTotal };
+      return bumped({ ...p, paidAmount: receiptTotal });
     }),
   );
 

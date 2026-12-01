@@ -68,6 +68,13 @@ export function AdminUsersPanel() {
     else toast.error("!");
   }
 
+  async function resetTwoFactor(row: Row) {
+    if (!confirm(pick({ ar: `إعادة ضبط التحقق بخطوتين لـ ${row.name}؟ سيُخرَج من الحساب.`, he: `לאפס את האימות הדו-שלבי של ${row.name}? הוא ינותק.`, en: `Reset ${row.name}'s two-step sign-in? They are signed out.` }))) return;
+    const res = await fetch(`/api/admin-users/${row.id}/2fa`, { method: "DELETE" });
+    if (res.ok) toast.success(pick({ ar: "تمت إعادة الضبط", he: "האימות אופס", en: "Reset" }));
+    else toast.error("!");
+  }
+
   return (
     <section className="mt-10 max-w-2xl">
       <h2 className="text-xl font-extrabold text-ink">{pick({ ar: "المديرون", he: "מנהלים", en: "Admins" })}</h2>
@@ -87,9 +94,14 @@ export function AdminUsersPanel() {
                 <span className="font-semibold text-ink">{r.name}</span>{" "}
                 <span className="text-muted" dir="ltr">{r.email}</span>
               </span>
-              <button type="button" onClick={() => remove(r)} className="font-semibold text-rose-600 hover:underline">
-                {pick({ ar: "حذف", he: "הסרה", en: "Remove" })}
-              </button>
+              <span className="flex gap-4">
+                <button type="button" onClick={() => resetTwoFactor(r)} className="font-semibold text-brand hover:underline">
+                  {pick({ ar: "إعادة ضبط التحقق بخطوتين", he: "איפוס אימות דו-שלבי", en: "Reset two-step" })}
+                </button>
+                <button type="button" onClick={() => remove(r)} className="font-semibold text-rose-600 hover:underline">
+                  {pick({ ar: "حذف", he: "הסרה", en: "Remove" })}
+                </button>
+              </span>
             </li>
           ))}
         </ul>

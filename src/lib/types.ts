@@ -10,6 +10,17 @@ export type RegistrationStatus = "new" | "signed" | "archived";
 export interface AdminSettings {
   passwordSalt?: string;
   passwordHash?: string;
+  /** The owner's second sign-in step, when they turned it on (see lib/twoFactor.ts). */
+  twoFactor?: TwoFactorRecord;
+}
+
+/** An account's second sign-in step. The secret is encrypted and the backup codes are keyed hashes. */
+export interface TwoFactorRecord {
+  secret: string;
+  /** False while enrolment waits for the first code from the phone. */
+  enabled: boolean;
+  backup: string[];
+  createdAt: string;
 }
 
 /** An admin account added by the owner. The owner themself is not stored here: they
@@ -22,6 +33,7 @@ export interface AdminUser {
   passwordHash: string;
   createdAt: string;
   createdBy: string;
+  twoFactor?: TwoFactorRecord;
 }
 
 /** One line of the admin audit trail: who did what, and to what. */
@@ -44,6 +56,8 @@ export interface AuditEntry {
  */
 export interface Player {
   id: string;
+  /** Raised by one on every change; see lib/version.ts. */
+  version?: number;
   name: Localized;
   /** Jersey number (free text so "00" etc. work). */
   number?: string;
@@ -102,6 +116,8 @@ export interface Match {
  */
 export interface Coach {
   id: string;
+  /** Raised by one on every change; see lib/version.ts. */
+  version?: number;
   name: Localized;
   /** National / club ID number — also used to log in to the attendance portal. */
   idNumber?: string;
@@ -138,6 +154,8 @@ export interface AttendanceRecord {
  */
 export interface Team {
   id: string;
+  /** Raised by one on every change; see lib/version.ts. */
+  version?: number;
   name: Localized;
   description: Localized;
   /** Team logo / photo shown on the card. */
@@ -172,6 +190,8 @@ export interface Team {
  */
 export interface Highlight {
   id: string;
+  /** Raised by one on every change; see lib/version.ts. */
+  version?: number;
   /** Direct video URL (uploaded mp4/webm, or any direct file link). */
   videoUrl?: string;
   /** External video link (YouTube / Instagram) — embedded in an iframe. */
@@ -353,6 +373,8 @@ export interface Block {
 export type BlocksPosition = "afterHero" | "afterTeams" | "beforeRegister" | "beforeFooter";
 
 export interface SiteContent {
+  /** Raised by one on every change; see lib/version.ts. */
+  version?: number;
   hero: {
     title: Localized;
     subtitle: Localized;
