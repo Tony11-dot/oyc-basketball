@@ -22,6 +22,12 @@ function refundLabel(r: Registration, pick: (v: { ar: string; he: string; en: st
     : pick({ ar: "مُسترد جزئيًا", he: "הוחזר חלקית", en: "Partly refunded" }) + amt;
 }
 
+async function fetchRegistrations(): Promise<Registration[]> {
+  const res = await fetch("/api/registrations");
+  const data = res.ok ? await res.json() : { registrations: [] };
+  return data.registrations ?? [];
+}
+
 export default function RegistrationsAdmin() {
   const { t, pick } = useI18n();
   const f = t.register.form;
@@ -35,13 +41,18 @@ export default function RegistrationsAdmin() {
 
   async function load() {
     setLoading(true);
-    const res = await fetch("/api/registrations");
-    const data = res.ok ? await res.json() : { registrations: [] };
-    setList(data.registrations ?? []);
+    setList(await fetchRegistrations());
     setLoading(false);
   }
+  // First load applies its result from the promise callback, never synchronously in the effect.
   useEffect(() => {
-    load();
+    let live = true;
+    fetchRegistrations().then((rows) => {
+      if (!live) return;
+      setList(rows);
+      setLoading(false);
+    });
+    return () => { live = false; };
   }, []);
 
   const filtered = useMemo(() => {

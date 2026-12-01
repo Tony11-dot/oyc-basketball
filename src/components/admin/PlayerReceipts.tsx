@@ -35,7 +35,9 @@ export function PlayerReceipts({
 }) {
   const { pick, locale } = useI18n();
   const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  // Which player the receipts on screen belong to; anything else means "still loading".
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const loaded = loadedFor === player.id;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState<ReceiptMethod>("نقدا");
@@ -44,10 +46,9 @@ export function PlayerReceipts({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoaded(false);
     fetch(`/api/receipts?playerId=${player.id}`)
       .then((r) => r.json())
-      .then((d) => { setReceipts(d.receipts ?? []); setLoaded(true); });
+      .then((d) => { setReceipts(d.receipts ?? []); setLoadedFor(player.id); });
   }, [player.id]);
 
   const fee = player.feeAmount ?? defaultFee;

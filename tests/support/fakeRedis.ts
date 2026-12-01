@@ -11,6 +11,7 @@ export class FakeRedis {
   static get ops() { return shared.ops; }
   static get latencyMs() { return shared.latencyMs; }
   static set latencyMs(v: number) { shared.latencyMs = v; }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- mirrors the real client's constructor; the fake ignores the config
   constructor(_cfg: unknown) {}
   /** Make every read and write fail, as if Upstash were unreachable. */
   static get down() { return shared.down; }

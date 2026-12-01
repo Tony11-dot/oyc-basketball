@@ -43,7 +43,6 @@ function Reel({ h }: { h: Highlight }) {
     <div className="relative w-[220px] shrink-0 sm:w-[248px]">
       <div className="relative overflow-hidden rounded-3xl bg-black shadow-card" style={{ aspectRatio: ratio }}>
         {h.videoUrl ? (
-          // eslint-disable-next-line jsx-a11y/media-has-caption
           <video
             src={h.videoUrl}
             poster={h.poster || undefined}

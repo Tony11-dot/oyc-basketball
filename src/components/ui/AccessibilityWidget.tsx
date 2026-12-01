@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { cn } from "@/lib/cn";
+import { useStored, writeStored } from "@/lib/browserStore";
 
 const STORAGE_KEY = "oyc.a11y";
 const FONT_STEPS = [100, 110, 120, 130];
@@ -20,9 +21,8 @@ const DEFAULT_PREFS: A11yPrefs = { fontStep: 0, contrast: false, grayscale: fals
 
 type BoolKey = "contrast" | "grayscale" | "underline" | "reduceMotion";
 
-function readPrefs(): A11yPrefs {
+function parsePrefs(raw: string | null): A11yPrefs {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
     return raw ? { ...DEFAULT_PREFS, ...JSON.parse(raw) } : DEFAULT_PREFS;
   } catch {
     return DEFAULT_PREFS;
@@ -45,23 +45,14 @@ function apply(prefs: A11yPrefs) {
 export function AccessibilityWidget() {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const [prefs, setPrefs] = useState<A11yPrefs>(DEFAULT_PREFS);
-  const hydrated = useRef(false);
+  const raw = useStored(STORAGE_KEY);
+  const prefs = useMemo(() => parsePrefs(raw), [raw]);
+  const setPrefs = (next: (p: A11yPrefs) => A11yPrefs) => writeStored(STORAGE_KEY, JSON.stringify(next(prefs)));
 
+  // Nothing saved means the inline script in the root layout applied nothing, so leave the page alone.
   useEffect(() => {
-    setPrefs(readPrefs());
-    hydrated.current = true;
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated.current) return;
-    apply(prefs);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch {
-      // best-effort persistence
-    }
-  }, [prefs]);
+    if (raw !== null) apply(prefs);
+  }, [raw, prefs]);
 
   useEffect(() => {
     if (!open) return;
@@ -145,7 +136,7 @@ export function AccessibilityWidget() {
           </div>
 
           <button
-            onClick={() => setPrefs(DEFAULT_PREFS)}
+            onClick={() => setPrefs(() => DEFAULT_PREFS)}
             className="mt-3 w-full rounded-lg border border-line py-2 text-xs font-bold text-muted transition hover:bg-surface"
           >
             {t.a11y.reset}

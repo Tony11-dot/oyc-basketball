@@ -46,7 +46,8 @@ export function ImagePositioner({
   const { t } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  // Written in an effect, not during render; a drag only reads it from event handlers.
+  useEffect(() => { onChangeRef.current = onChange; });
   const [dragging, setDragging] = useState(false);
   const [px, py] = parse(value);
 

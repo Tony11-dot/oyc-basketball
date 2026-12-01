@@ -19,6 +19,17 @@ function todayISO(): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+interface SessionData { coach?: Coach | null; teams?: Team[]; players?: Player[] }
+
+// null means no usable session (signed out, or the request failed): show the login.
+async function fetchSession(): Promise<SessionData | null> {
+  try {
+    return await fetch("/api/coach/session", { cache: "no-store" }).then((r) => r.json());
+  } catch {
+    return null;
+  }
+}
+
 type View = "loading" | "login" | "teams" | "attendance";
 
 export default function CoachPortal() {
@@ -43,23 +54,25 @@ export default function CoachPortal() {
   const [submitting, setSubmitting] = useState(false);
   const [lastTaken, setLastTaken] = useState<string | null>(null);
 
-  const loadSession = useCallback(async () => {
-    try {
-      const d = await fetch("/api/coach/session", { cache: "no-store" }).then((r) => r.json());
-      if (d.coach) {
-        setCoach(d.coach);
-        setTeams(d.teams ?? []);
-        setPlayers(d.players ?? []);
-        setView("teams");
-      } else {
-        setView("login");
-      }
-    } catch {
+  const applySession = useCallback((d: SessionData | null) => {
+    if (d?.coach) {
+      setCoach(d.coach);
+      setTeams(d.teams ?? []);
+      setPlayers(d.players ?? []);
+      setView("teams");
+    } else {
       setView("login");
     }
   }, []);
 
-  useEffect(() => { loadSession(); }, [loadSession]);
+  const loadSession = useCallback(async () => applySession(await fetchSession()), [applySession]);
+
+  // First load applies its result from the promise callback, never synchronously in the effect.
+  useEffect(() => {
+    let live = true;
+    fetchSession().then((d) => { if (live) applySession(d); });
+    return () => { live = false; };
+  }, [applySession]);
 
   const playerById = (id: string) => players.find((p) => p.id === id);
   const teamPlayers = (tm: Team): Player[] => tm.playerIds.map(playerById).filter((p): p is Player => !!p);

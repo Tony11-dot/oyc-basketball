@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Locale, Localized } from "../types";
+import { useStored, writeStored } from "../browserStore";
 import { DEFAULT_LOCALE, LOCALES, dictionaries, type Dict } from "./dictionary";
 
 interface I18nValue {
@@ -50,14 +51,11 @@ function applyOverrides(base: Dict, overrides: Record<string, Localized>, locale
 }
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
   const [overrides, setOverrides] = useState<Record<string, Localized>>({});
 
-  // Restore saved preference after mount (avoids SSR/CSR mismatch).
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (isLocale(saved)) setLocaleState(saved);
-  }, []);
+  // The saved preference is only known in the browser (no SSR/CSR mismatch).
+  const saved = useStored(STORAGE_KEY);
+  const locale: Locale = isLocale(saved) ? saved : DEFAULT_LOCALE;
 
   // Load admin text overrides so every dictionary string reflects admin edits.
   const refreshOverrides = useCallback(() => {
@@ -77,14 +75,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.dir = dir;
   }, [locale]);
 
-  const setLocale = useCallback((l: Locale) => {
-    setLocaleState(l);
-    try {
-      localStorage.setItem(STORAGE_KEY, l);
-    } catch {
-      /* ignore storage failures (private mode etc.) */
-    }
-  }, []);
+  const setLocale = useCallback((l: Locale) => writeStored(STORAGE_KEY, l), []);
 
   const value = useMemo<I18nValue>(() => {
     const t = applyOverrides(dictionaries[locale], overrides, locale);

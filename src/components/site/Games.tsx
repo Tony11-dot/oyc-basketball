@@ -12,6 +12,7 @@ import { SectionHeading } from "./SectionHeading";
 import { SectionBg } from "./SectionBg";
 import { GameDetailModal } from "./GameDetailModal";
 import { cn } from "@/lib/cn";
+import { useIsClient } from "@/lib/browserStore";
 
 interface Fixture {
   match: Match;
@@ -57,8 +58,8 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
 
   // Computed after mount so SSR and the first client render agree (avoids a
   // hydration mismatch on the upcoming/past label and ordering).
-  const [now, setNow] = useState<number | null>(null);
-  useEffect(() => setNow(Date.now()), []);
+  const [openedAt] = useState(() => Date.now());
+  const now = useIsClient() ? openedAt : null;
 
   const visible = useMemo(
     () =>

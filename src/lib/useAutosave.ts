@@ -38,9 +38,7 @@ export function useAutosave<T>({
   const baseline = useRef<string | null>(null); // serialized last-saved value
   const saving = useRef(false);
   const valueRef = useRef(value);
-  valueRef.current = value;
   const pausedRef = useRef(paused);
-  pausedRef.current = paused;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearTmr = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -78,8 +76,15 @@ export function useAutosave<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onSave]);
 
+  // Timers and the unmount flush must see the latest value, pause flag and
+  // flush; refs are only written in an effect (never during render), and this
+  // effect is declared before every effect that reads them.
   const flushRef = useRef(flush);
-  flushRef.current = flush;
+  useEffect(() => {
+    valueRef.current = value;
+    pausedRef.current = paused;
+    flushRef.current = flush;
+  });
 
   const schedule = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);

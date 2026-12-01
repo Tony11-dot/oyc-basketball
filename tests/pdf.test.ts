@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PDFDict, PDFDocument, PDFName } from "pdf-lib";
 import { hasArabic, toVisual } from "@/lib/pdfArabic";
 import { formatPdfDate } from "@/lib/pdfAssets";
@@ -65,6 +65,8 @@ describe("PDF generation", () => {
     motherName: "Mary", phoneFather: "1", phoneMother: "2", email: "a@b.co", address: "Nazareth", school: "S",
     classGrade: "7", jerseySize: "M", paymentMethod: "نقدا", guardianName: "G", dateSigned: "02/01/2026",
   };
+  afterEach(() => vi.useRealTimers());
+
   const assets = async () => {
     const { getAssets, fillRegistrationPdf } = await import("@/lib/registrationPdf");
     return { ...(await getAssets("http://localhost")), fillRegistrationPdf };
@@ -82,6 +84,10 @@ describe("PDF generation", () => {
 
   it("registration form: emoji and other glyphs the fonts lack are left out instead of printing as boxes", async () => {
     const { template, font, hebFont, fillRegistrationPdf } = await assets();
+    // pdf-lib stamps the modification date (to the second) into every file it saves, so
+    // two saves that straddle a clock second differ even with identical content. Pin the
+    // clock so the byte comparison below only sees what was drawn.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-02T03:04:05Z") });
     const plain = await fillRegistrationPdf(template, font, { ...base, playerName: "Sam" }, undefined, hebFont);
     const withEmoji = await fillRegistrationPdf(template, font, { ...base, playerName: "Sam 😀🏀" }, undefined, hebFont);
     // Same drawing instructions once the emoji are dropped: identical files.
