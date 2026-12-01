@@ -12,7 +12,7 @@ import path from "path";
 import { PDFDocument, PDFRef, rgb, type PDFForm, type PDFField, type PDFFont, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { Registration } from "./types";
-import { resolveBlobToken } from "./blob";
+import { isPrivateBlobUrl, pdfBlobToken, resolveBlobToken } from "./blob";
 import { DATA_DIR } from "./dataDir";
 import { fetchBin, pdfAssets } from "./pdfAssets";
 import { drawGlyphs, hasArabic, hasHebrew, toVisual } from "./pdfArabic";
@@ -238,11 +238,13 @@ export async function fillRegistrationPdf(
 /** Store the filled PDF: Vercel Blob in production, local disk in dev. Returns a
  * Blob URL when used (saved on the registration so the admin route can fetch). */
 export async function storeFilledPdf(id: string, bytes: Uint8Array): Promise<{ pdfUrl?: string }> {
-  const token = resolveBlobToken();
+  // The private PDF store, when connected; otherwise the public store as before.
+  const privateToken = pdfBlobToken();
+  const token = privateToken ?? resolveBlobToken();
   if (token) {
     const { put } = await import("@vercel/blob");
     const { url } = await put(`registrations/${id}.pdf`, Buffer.from(bytes), {
-      access: "public",
+      access: privateToken ? "private" : "public",
       contentType: "application/pdf",
       addRandomSuffix: true,
       token,
@@ -258,8 +260,17 @@ export async function storeFilledPdf(id: string, bytes: Uint8Array): Promise<{ p
 export async function loadFilledPdf(reg: Registration): Promise<Uint8Array | null> {
   if (reg.pdfUrl) {
     try {
-      const res = await fetch(reg.pdfUrl);
-      if (res.ok) return new Uint8Array(await res.arrayBuffer());
+      if (isPrivateBlobUrl(reg.pdfUrl)) {
+        const token = pdfBlobToken();
+        if (token) {
+          const { get } = await import("@vercel/blob");
+          const res = await get(reg.pdfUrl, { access: "private", token, useCache: false });
+          if (res && res.statusCode === 200) return new Uint8Array(await new Response(res.stream).arrayBuffer());
+        }
+      } else {
+        const res = await fetch(reg.pdfUrl);
+        if (res.ok) return new Uint8Array(await res.arrayBuffer());
+      }
     } catch {
       /* fall through to disk */
     }
@@ -275,7 +286,8 @@ export async function loadFilledPdf(reg: Registration): Promise<Uint8Array | nul
  * storage hiccup is logged and never undoes the delete the admin asked for. */
 export async function deleteStoredPdf(reg: Registration): Promise<void> {
   if (reg.pdfUrl) {
-    const token = resolveBlobToken();
+    // A private URL goes with the PDF token only; a public one with the public token only.
+    const token = isPrivateBlobUrl(reg.pdfUrl) ? pdfBlobToken() : resolveBlobToken();
     if (token) {
       try {
         const { del } = await import("@vercel/blob");
