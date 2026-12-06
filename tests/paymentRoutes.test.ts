@@ -323,6 +323,66 @@ describe("refunds", () => {
   });
 });
 
+describe("disputes (chargebacks)", () => {
+  const charge = (over: object = {}) => ({ id: "ch_1", payment_intent: "pi_9", amount: 353000, amount_refunded: 0, currency: "ils", ...over });
+  const dispute = (over: object = {}) => ({ id: "dp_1", charge: "ch_1", amount: 353000, status: "needs_response", ...over });
+  const paid = (over: object = {}) => reg({ paymentStatus: "paid", paymentRef: "pi_9", ...over });
+  const audits = async (db: { getAudit: () => Promise<Array<{ action: string; target: string }>> }) => (await db.getAudit()).filter((a) => a.action === "payment.disputed");
+  beforeEach(async () => { await (await import("@/lib/db")).updateAudit(() => []); liveCharge = charge(); });
+
+  it("an opened dispute marks the registration like a refund, keeps it, and writes an audit line", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    expect((await webhook(signedEvent("charge.dispute.created", dispute()))).status).toBe(200);
+    expect((await db.getRegistrations())[0]).toMatchObject({ id: "r1", paymentStatus: "refunded", refundedAmount: 353000 });
+    expect(await audits(db as never)).toHaveLength(1);
+  });
+
+  it("a replayed dispute event changes nothing and adds no second audit line", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.dispute.created", dispute()));
+    await webhook(signedEvent("charge.dispute.created", dispute()));
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("refunded");
+    expect(await audits(db as never)).toHaveLength(1);
+  });
+
+  it("a lost dispute keeps it marked; a won dispute puts it back to paid", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.dispute.created", dispute()));
+    await webhook(signedEvent("charge.dispute.closed", dispute({ status: "lost" })));
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("refunded");
+    await webhook(signedEvent("charge.dispute.closed", dispute({ status: "won" })));
+    expect((await db.getRegistrations())[0]).toMatchObject({ paymentStatus: "paid" });
+    expect((await audits(db as never)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a dispute closed in some other way (warning closed) changes nothing", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    await webhook(signedEvent("charge.dispute.closed", dispute({ status: "warning_closed" })));
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("paid");
+    expect(await audits(db as never)).toHaveLength(0);
+  });
+
+  it("a dispute with no matching registration deletes nothing and is noted", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [reg({ paymentRef: "other" })]);
+    expect((await webhook(signedEvent("charge.dispute.created", dispute()))).status).toBe(200);
+    expect(await db.getRegistrations()).toHaveLength(1);
+    expect(await audits(db as never)).toHaveLength(1);
+  });
+
+  it("is signature-checked: an unsigned dispute changes nothing", async () => {
+    const { webhook, db } = await routes();
+    await db.updateRegistrations(() => [paid()]);
+    const bad = new Request("http://localhost/api/payments/webhook", { method: "POST", headers: { "stripe-signature": "t=1,v1=bad" }, body: "{}" });
+    expect((await webhook(bad)).status).toBe(400);
+    expect((await db.getRegistrations())[0].paymentStatus).toBe("paid");
+  });
+});
+
 describe("cash and cheque sign-ups are saved once, even when the form retries", () => {
   const cash = {
     playerName: "Kid", idNumber: "123456789", birthDate: "2012-03-04", phonePlayer: "050-1234567", fatherName: "F", motherName: "M",
