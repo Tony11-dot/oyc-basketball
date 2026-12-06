@@ -134,6 +134,7 @@ export interface Dict {
       saved: string;
       mismatch: string;
       tooShort: string;
+      tooCommon: string;
       wrongCurrent: string;
     };
     login: {
@@ -456,6 +457,7 @@ export const dictionaries: Record<Locale, Dict> = {
         saved: "تم تحديث كلمة المرور",
         mismatch: "كلمتا المرور غير متطابقتين",
         tooShort: "كلمة المرور قصيرة جداً (١٠ أحرف على الأقل)",
+        tooCommon: "كلمة المرور سهلة التخمين (أرقام متسلسلة، حرف مكرر، «password» أو اسم النادي). اختر عبارة أطول وغير متوقعة",
         wrongCurrent: "كلمة المرور الحالية غير صحيحة",
       },
       login: {
@@ -776,6 +778,7 @@ export const dictionaries: Record<Locale, Dict> = {
         saved: "הסיסמה עודכנה",
         mismatch: "הסיסמאות אינן תואמות",
         tooShort: "הסיסמה קצרה מדי (לפחות 10 תווים)",
+        tooCommon: "הסיסמה קלה מדי לניחוש (מספרים עוקבים, תו חוזר, \"password\" או שם המועדון). בחרו ביטוי ארוך ובלתי צפוי יותר",
         wrongCurrent: "הסיסמה הנוכחית שגויה",
       },
       login: {
@@ -1096,6 +1099,7 @@ export const dictionaries: Record<Locale, Dict> = {
         saved: "Password updated",
         mismatch: "Passwords don't match",
         tooShort: "Password too short (at least 10 characters)",
+        tooCommon: "That password is too easy to guess (a run of numbers, one repeated character, \"password\" or the club name). Choose a longer, less predictable phrase",
         wrongCurrent: "Current password is incorrect",
       },
       login: {

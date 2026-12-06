@@ -1,4 +1,5 @@
 // Lightweight validators shared by the registration form and the API.
+import { BANNED_WORDS, COMMON_LONG_PASSWORDS } from "./commonPasswords";
 import { JERSEY_SIZES, PAYMENT_VALUES, type RegistrationInput } from "./registrationFields";
 
 // Accepts Israeli & international formats: digits, spaces, dashes, leading +.
@@ -14,6 +15,51 @@ export type { RegistrationInput };
 
 /** Shortest admin password the app accepts when it is changed. */
 export const MIN_ADMIN_PASSWORD = 10;
+
+const SEQUENCES = [
+  "abcdefghijklmnopqrstuvwxyz", "qwertyuiopasdfghjklzxcvbnm", "qwertyuiop", "asdfghjkl", "zxcvbnm",
+  "1234567890123456789", "azertyuiopqsdfghjklmwxcvbn", "1q2w3e4r5t6y7u8i9o0p", "1qaz2wsx3edc4rfv5tgb",
+  "פםןוטארק", "שדגכעיחלךף", "זסבהנמצתץ", "ضصثقفغعهخحجد", "شسيبلاتنمكط",
+];
+const LEET: Record<string, string> = { "@": "a", "$": "s", "0": "o", "3": "e", "4": "a", "5": "s", "7": "t" };
+const lettersOnly = (s: string) => s.replace(/[^\p{L}]/gu, "");
+
+/** True for "abcabcabc", "1212121212", "aaaaaaaaaa": one short unit repeated to fill the password. */
+function isRepeatedUnit(p: string): boolean {
+  for (let n = 1; n <= 4 && n * 2 <= p.length; n++) {
+    const unit = p.slice(0, n);
+    if (unit.repeat(Math.ceil(p.length / n)).slice(0, p.length) === p) return true;
+  }
+  return false;
+}
+
+/** True when `core` is a banned word, or one repeated ("adminadmin"). */
+const isBannedCore = (core: string) => core.length > 0 && BANNED_WORDS.some((w) => core === w || (core.length % w.length === 0 && w.repeat(core.length / w.length) === core));
+
+/**
+ * Why an admin password is refused, or null when it is fine. Only used when a password is
+ * set or changed; sign-in never re-checks (existing passwords keep working).
+ *  - "too_short": under MIN_ADMIN_PASSWORD characters.
+ *  - "too_common": one repeated character or short pattern, digits only, a run on the keyboard
+ *    or in the alphabet (also backwards), a well-known long password, or a word like
+ *    "password", "admin" or the club's name with only digits and symbols added to it.
+ */
+export function passwordProblem(password: string): "too_short" | "too_common" | null {
+  if (password.length < MIN_ADMIN_PASSWORD) return "too_short";
+  const lower = password.toLowerCase().normalize("NFKC");
+  const compact = lower.replace(/\s+/g, "");
+  if (isRepeatedUnit(compact)) return "too_common";
+  if (/^\d+$/.test(compact)) return "too_common";
+  if (COMMON_LONG_PASSWORDS.has(compact)) return "too_common";
+  const reversed = [...compact].reverse().join("");
+  if (SEQUENCES.some((seq) => seq.includes(compact) || seq.includes(reversed))) return "too_common";
+  // Keyboard/alphabet run with digits or symbols around it ("qwertyuiop123", "abcdefghij!").
+  const letters = lettersOnly(compact);
+  if (letters.length >= 6 && SEQUENCES.some((seq) => seq.includes(letters) || seq.includes([...letters].reverse().join("")))) return "too_common";
+  const leeted = lettersOnly([...compact].map((c) => LEET[c] ?? c).join(""));
+  if (isBannedCore(letters) || isBannedCore(leeted)) return "too_common";
+  return null;
+}
 
 /** Longest accepted text for each registration field (the form and the API agree). */
 export const MAX_LEN = {

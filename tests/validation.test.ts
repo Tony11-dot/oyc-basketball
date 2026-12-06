@@ -49,3 +49,30 @@ describe("registration validation", () => {
     }
   });
 });
+
+describe("password strength (set or change only)", () => {
+  it("refuses short passwords with the existing reason", async () => {
+    const { passwordProblem } = await import("@/lib/validation");
+    expect(passwordProblem("short")).toBe("too_short");
+    expect(passwordProblem("123456789")).toBe("too_short");
+  });
+
+  it("refuses the passwords everybody tries, with a distinct reason", async () => {
+    const { passwordProblem } = await import("@/lib/validation");
+    const refused = [
+      "1234567890", "0987654321", "9876543210", "5555555555", "aaaaaaaaaa", "abababababab", "abcabcabcabc",
+      "qwertyuiop", "QWERTYUIOP", "asdfghjkl;", "zyxwvutsrq", "abcdefghijkl", "qwertyuiop123", "poiuytrewq",
+      "password12", "Password123", "P@ssw0rd123", "password!!!!!", "Admin12345!", "administrator", "adminadmin",
+      "OBANazareth2026", "oba-nazareth-2026", "OYC Nazareth 1", "OYCnazareth!!!", "Basketball2026", "oyc1234567",
+      "iloveyou123", "letmein1234",
+    ];
+    for (const p of refused) expect(passwordProblem(p), p).toBe("too_common");
+  });
+
+  it("allows long unpredictable passwords and passphrases", async () => {
+    const { passwordProblem } = await import("@/lib/validation");
+    for (const p of ["k7Qm-x2Vd-9Lp4-zT", "R4nd0mly-G3n3rat3d", "correct horse battery staple", "tr0ub4dor&3-nazareth-hoops", "Vq8!zLm2#Xr5pW9a"]) {
+      expect(passwordProblem(p), p).toBeNull();
+    }
+  });
+});
