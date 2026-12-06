@@ -78,7 +78,7 @@ const row = (label: string, value: string) =>
  * a notification to the club inbox, each with the filled PDF attached. Never
  * throws — failures are logged so a mail problem can't break the registration.
  */
-export async function sendRegistrationEmails(reg: Registration, pdf?: Uint8Array): Promise<void> {
+export async function sendRegistrationEmails(reg: Registration, pdf?: Uint8Array, opts: { confirmation?: boolean } = {}): Promise<void> {
   if (!mailEnabled()) {
     console.warn("[mail] SMTP_USER/SMTP_PASS not set — skipping registration emails");
     return;
@@ -106,7 +106,8 @@ export async function sendRegistrationEmails(reg: Registration, pdf?: Uint8Array
     ? [{ filename: `registration-${player || reg.id}.pdf`, content: Buffer.from(pdf), contentType: "application/pdf" }]
     : undefined;
 
-  const confirmation = t.sendMail({
+  // `confirmation: false` (the address is over its daily budget) skips only the mail to the family.
+  const confirmation = opts.confirmation === false ? Promise.resolve(null) : t.sendMail({
     from: FROM,
     to: reg.email,
     subject: "We received your registration — OBA Nazareth",

@@ -3,7 +3,7 @@ import { currentAdmin, newPasswordHash } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
 import { getAdminUsers, updateAdminUsers } from "@/lib/db";
 import { requireOwner } from "@/lib/guard";
-import { isValidEmail, MIN_ADMIN_PASSWORD } from "@/lib/validation";
+import { isValidEmail, passwordProblem } from "@/lib/validation";
 import type { AdminUser } from "@/lib/types";
 
 const MAX_ADMINS = 20;
@@ -35,7 +35,8 @@ export async function POST(request: Request) {
 
   if (!name || name.length > 80) return Response.json({ error: "name_invalid" }, { status: 422 });
   if (email.length > 254 || !isValidEmail(email)) return Response.json({ error: "email_invalid" }, { status: 422 });
-  if (password.length < MIN_ADMIN_PASSWORD || password.length > 200) return Response.json({ error: "too_short" }, { status: 422 });
+  const weak = password.length > 200 ? "too_short" : passwordProblem(password);
+  if (weak) return Response.json({ error: weak }, { status: 422 });
 
   const me = (await currentAdmin())!;
   const user: AdminUser = { id: randomUUID(), name, email, ...newPasswordHash(password), createdAt: new Date().toISOString(), createdBy: me.name };

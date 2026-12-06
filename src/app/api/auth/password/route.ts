@@ -2,7 +2,7 @@ import { checkPassword, checkUserLogin, currentAdmin, endUserSessions, newPasswo
 import { recordAudit } from "@/lib/audit";
 import { getAdminUsers, updateAdminUsers } from "@/lib/db";
 import { requireAdmin } from "@/lib/guard";
-import { MIN_ADMIN_PASSWORD } from "@/lib/validation";
+import { passwordProblem } from "@/lib/validation";
 import { LIMITS, limitOrReject } from "@/lib/rateLimit";
 
 // POST — change the signed-in admin's OWN password. Requires an active admin
@@ -26,9 +26,8 @@ export async function POST(request: Request) {
   const next = String(body.next ?? "");
   const me = (await currentAdmin())!;
 
-  if (next.length < MIN_ADMIN_PASSWORD) {
-    return Response.json({ error: "too_short" }, { status: 422 });
-  }
+  const problem = passwordProblem(next);
+  if (problem) return Response.json({ error: problem }, { status: 422 });
 
   if (me.isOwner) {
     if (!(await checkPassword(current))) return Response.json({ error: "wrong_current" }, { status: 403 });

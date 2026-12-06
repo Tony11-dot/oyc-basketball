@@ -23,8 +23,9 @@ describe("hidden teams", () => {
 describe("browser protections", () => {
   it("every page and API response says: never in a frame, no sniffing, no referrer leaks", async () => {
     const rules = await nextConfig.headers!();
-    expect(rules).toHaveLength(1);
+    // the protections cover every path; the only other rules are the noindex tags for admin and coach
     expect(rules[0].source).toBe("/:path*");
+    expect(rules.slice(1).map((r) => r.source)).toEqual(["/admin/:path*", "/coach/:path*"]);
     const h = Object.fromEntries(securityHeaders.map((x) => [x.key, x.value]));
     expect(h["X-Frame-Options"]).toBe("DENY");
     expect(h["Content-Security-Policy"]).toContain("frame-ancestors 'none'");

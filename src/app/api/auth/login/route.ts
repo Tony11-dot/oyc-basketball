@@ -1,6 +1,6 @@
 import { OWNER, checkPassword, checkUserLogin, startAdminSession, startUserSession } from "@/lib/auth";
 import { recordAudit } from "@/lib/audit";
-import { LIMITS, checkAccountLimit, clientIp, limitOrReject, tooManyRequests } from "@/lib/rateLimit";
+import { LIMITS, checkAccountLimit, clientIp, hashedKey, isLockedOut, limitOrReject, recordFailure, tooManyRequests } from "@/lib/rateLimit";
 import { checkSecondStep, consumeOwnerResetCode, isTwoFactorOn, removeTwoFactor } from "@/lib/twoFactor";
 
 // POST — exchange a password for an admin session cookie. Limited per visitor
@@ -25,14 +25,20 @@ export async function POST(request: Request) {
   const email = typeof body.email === "string" ? body.email.trim() : "";
 
   const isOwner = !email;
+  // Wrong passwords are also counted per account (the owner, or this email), from any address,
+  // so spreading a guessing run over many addresses does not get around the per-address limit.
+  // Keyed by a hash: no email address sits in the store.
+  const accountKey = hashedKey(isOwner ? "owner" : email);
+  const locked = await isLockedOut(LIMITS.adminAccount, accountKey);
+  if (!locked.ok) return tooManyRequests(locked.retryAfter);
   let who: { id: string; name: string };
   let user: Awaited<ReturnType<typeof checkUserLogin>> = null;
   if (isOwner) {
-    if (!(await checkPassword(password))) return refused(request);
+    if (!(await checkPassword(password))) return refused(request, accountKey);
     who = { id: OWNER, name: "Owner" };
   } else {
     user = await checkUserLogin(email, password);
-    if (!user) return refused(request);
+    if (!user) return refused(request, accountKey);
     who = { id: user.id, name: user.name };
   }
 
@@ -60,7 +66,8 @@ export async function POST(request: Request) {
   return Response.json({ ok: true });
 }
 
-function refused(request: Request) {
+async function refused(request: Request, accountKey: string) {
+  await recordFailure(LIMITS.adminAccount, accountKey);
   console.warn(`[auth] failed admin login from ${clientIp(request)}`);
   return Response.json({ error: "Incorrect password" }, { status: 401 });
 }

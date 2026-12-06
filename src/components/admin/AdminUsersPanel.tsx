@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
-import { MIN_ADMIN_PASSWORD } from "@/lib/validation";
+import { passwordProblem } from "@/lib/validation";
 
 interface Row {
   id: string;
@@ -53,11 +53,17 @@ export function AdminUsersPanel() {
 
   if (!owner) return null;
 
+  const tooShortMessage = () => pick({ ar: "كلمة المرور قصيرة جداً (١٠ أحرف على الأقل)", he: "הסיסמה קצרה מדי (10 תווים לפחות)", en: "Password too short (10 characters at least)" });
+  const tooCommonMessage = () => pick({
+    ar: "كلمة المرور سهلة التخمين (أرقام متسلسلة، حرف مكرر، «password» أو اسم النادي). اختر عبارة أطول وغير متوقعة",
+    he: "הסיסמה קלה מדי לניחוש (מספרים עוקבים, תו חוזר, \"password\" או שם המועדון). בחרו ביטוי ארוך ובלתי צפוי יותר",
+    en: "That password is too easy to guess (a run of numbers, one repeated character, \"password\" or the club name). Choose a longer, less predictable phrase",
+  });
+
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    if (password.length < MIN_ADMIN_PASSWORD) {
-      return toast.error(pick({ ar: "كلمة المرور قصيرة جداً (١٠ أحرف على الأقل)", he: "הסיסמה קצרה מדי (10 תווים לפחות)", en: "Password too short (10 characters at least)" }));
-    }
+    const weak = passwordProblem(password);
+    if (weak) return toast.error(weak === "too_common" ? tooCommonMessage() : tooShortMessage());
     setSaving(true);
     try {
       const res = await fetch("/api/admin-users", {
@@ -66,6 +72,11 @@ export function AdminUsersPanel() {
         body: JSON.stringify({ name, email, password }),
       });
       if (res.status === 409) return toast.error(pick({ ar: "هذا البريد مستخدم", he: "האימייל כבר קיים", en: "That email already has an account" }));
+      if (res.status === 422) {
+        const { error } = await res.json().catch(() => ({ error: "" }));
+        if (error === "too_common") return toast.error(tooCommonMessage());
+        if (error === "too_short") return toast.error(tooShortMessage());
+      }
       if (!res.ok) return toast.error(pick({ ar: "تحقق من الاسم والبريد", he: "בדקו את השם והאימייל", en: "Check the name and email" }));
       setName("");
       setEmail("");

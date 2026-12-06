@@ -9,7 +9,8 @@ import { PAYMENT_PROVIDER, payerFromMetadata } from "@/lib/payments";
 // creates the registration when a paid card payment never got saved by the form.
 // Configure the endpoint URL ( /api/payments/webhook ) in the Stripe dashboard
 // with the events checkout.session.completed, checkout.session.async_payment_succeeded
-// payment_intent.succeeded, charge.refunded and charge.refund.updated, and put its signing secret in STRIPE_WEBHOOK_SECRET.
+// payment_intent.succeeded, charge.refunded, charge.refund.updated, charge.dispute.created
+// and charge.dispute.closed, and put its signing secret in STRIPE_WEBHOOK_SECRET.
 export async function POST(request: Request) {
   if (PAYMENT_PROVIDER !== "stripe") {
     return Response.json({ error: "not_stripe" }, { status: 501 });
@@ -100,6 +101,46 @@ export async function POST(request: Request) {
       // Let Stripe retry later rather than lose the refund.
       console.error("[payments] refund handling failed:", e);
       return Response.json({ error: "refund_failed" }, { status: 500 });
+    }
+  }
+
+  // A dispute (chargeback): the bank takes the money back unless the club wins. While it is open or
+  // once lost, the registration is marked like a full refund (the money is gone), and a won dispute
+  // puts it back (to whatever real refunds the charge carries). Never deletes anything.
+  if (event.type === "charge.dispute.created" || event.type === "charge.dispute.closed") {
+    try {
+      const dispute = event.data.object as import("stripe").Stripe.Dispute;
+      const closed = event.type === "charge.dispute.closed";
+      // A closed dispute only changes anything when it was won (money back) or lost (money gone).
+      if (closed && dispute.status !== "won" && dispute.status !== "lost") return Response.json({ received: true });
+      const won = closed && dispute.status === "won";
+      const chargeId = typeof dispute.charge === "string" ? dispute.charge : dispute.charge?.id;
+      if (!chargeId) return Response.json({ received: true });
+      const charge = await stripe.charges.retrieve(chargeId, undefined, { timeout: 8000, maxNetworkRetries: 1 });
+      const pi = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+      const refs = [pi ?? "", charge.id];
+      // Lost or open: the whole charge is out of the club's hands (or at risk). Won: only real refunds remain.
+      const lostAmount = Math.max(charge.amount_refunded, Math.min(dispute.amount, charge.amount));
+      const refunded = won ? charge.amount_refunded : lostAmount;
+      const find = async () => {
+        let r = await recordRefund({ refs, refunded, total: charge.amount, authoritative: won });
+        if (r === "unmatched" && pi) {
+          const sessions = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 }, { timeout: 8000, maxNetworkRetries: 1 });
+          const sid = sessions.data[0]?.id;
+          if (sid) r = await recordRefund({ refs: [sid], refunded, total: charge.amount, authoritative: won });
+        }
+        return r;
+      };
+      const done = await find();
+      const what = won ? "dispute won" : closed ? "dispute lost" : "dispute opened";
+      if (done === "marked" || done === "restored") {
+        await recordAudit("payment.disputed", `${pi ?? charge.id} ${what} (${refunded}/${charge.amount} agorot)`, STRIPE_ACTOR);
+      } else if (done === "unmatched") {
+        await recordAudit("payment.disputed", `${pi ?? charge.id} ${what}: no registration found`, STRIPE_ACTOR);
+      }
+    } catch (e) {
+      console.error("[payments] dispute handling failed:", e);
+      return Response.json({ error: "dispute_failed" }, { status: 500 });
     }
   }
 
