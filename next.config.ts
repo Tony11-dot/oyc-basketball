@@ -14,6 +14,10 @@ export const securityHeaders = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// The admin and coach areas are private: ask search engines not to list them (robots.txt only
+// asks crawlers not to visit, which does not keep a linked page out of results).
+export const privateAreaHeaders = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+
 const nextConfig: NextConfig = {
   // Pin the workspace root to this project — a stray lockfile in the home
   // directory otherwise makes Next infer the wrong root.
@@ -22,7 +26,11 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/admin/:path*", headers: privateAreaHeaders },
+      { source: "/coach/:path*", headers: privateAreaHeaders },
+    ];
   },
 };
 
