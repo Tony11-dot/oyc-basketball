@@ -1,8 +1,13 @@
 import { findCoachByIdNumber, setCoachSession } from "@/lib/coachAuth";
-import { LIMITS, clientIp, limitOrReject } from "@/lib/rateLimit";
+import { LIMITS, clientIp, hashedKey, isLockedOut, limitOrReject, recordFailure, tooManyRequests } from "@/lib/rateLimit";
 
-// POST — sign a coach in with their ID number. Limited per visitor: an ID number
-// is short and guessable, so unlimited tries would let anyone walk in.
+// POST — sign a coach in with their ID number. An ID number is short and guessable
+// and opens children's phone numbers, so guessing is limited three ways:
+//   - every try per address (LIMITS.coachLogin),
+//   - wrong tries per address, tighter (LIMITS.coachLoginFailedIp),
+//   - wrong tries per typed ID number from ANY address (LIMITS.coachAccount), keyed by a hash.
+// The ID counter counts every wrong ID, existing or not, and the lock is checked before
+// the lookup, so the "too many tries" answer never says whether an ID exists.
 export async function POST(request: Request) {
   const limited = await limitOrReject(LIMITS.coachLogin, request);
   if (limited) return limited;
@@ -14,8 +19,18 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const coach = await findCoachByIdNumber(String(body.idNumber ?? ""));
+  const idNumber = String(body.idNumber ?? "").trim();
+  const ipKey = clientIp(request);
+  const idKey = hashedKey(idNumber);
+  for (const [limit, key] of [[LIMITS.coachLoginFailedIp, ipKey], [LIMITS.coachAccount, idKey]] as const) {
+    const state = await isLockedOut(limit, key);
+    if (!state.ok) return tooManyRequests(state.retryAfter);
+  }
+
+  const coach = await findCoachByIdNumber(idNumber);
   if (!coach) {
+    await recordFailure(LIMITS.coachLoginFailedIp, ipKey);
+    await recordFailure(LIMITS.coachAccount, idKey);
     console.warn(`[auth] failed coach login from ${clientIp(request)}`);
     return Response.json({ error: "Unknown coach" }, { status: 401 });
   }

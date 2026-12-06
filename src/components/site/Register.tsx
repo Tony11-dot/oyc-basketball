@@ -8,6 +8,7 @@ import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import { useToast } from "@/components/ui/Toast";
 import { DateField } from "@/components/ui/Calendar";
+import { HONEYPOT_FIELD } from "@/lib/honeypot";
 import { MAX_LEN, isValidEmail, isValidPhone } from "@/lib/validation";
 import { JERSEY_SIZES } from "@/lib/registrationFields";
 import { registrationFeeAgorot } from "@/lib/fees";
@@ -41,6 +42,8 @@ interface FormValues {
   paymentMethod: string;
   guardianName: string;
   dateSigned: string;
+  /** The honeypot: always empty for a person (see lib/honeypot). */
+  [HONEYPOT_FIELD]: string;
 }
 
 type PayFn = (opts: { email?: string; playerName?: string; guardianName?: string; phone?: string }) => Promise<{ error?: string; paymentIntentId?: string }>;
@@ -125,6 +128,7 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
       fatherName: "", motherName: "", phoneFather: "", phoneMother: "",
       email: "", address: "", school: "", classGrade: "",
       jerseySize: "", paymentMethod: "", guardianName: "", dateSigned: "",
+      [HONEYPOT_FIELD]: "",
     },
   });
 
@@ -342,6 +346,10 @@ function RegisterForm({ bg, content, stripeReady }: { bg?: string; content?: Reg
                 exit={{ opacity: 0 }}
                 className="space-y-6"
               >
+                {/* Honeypot: off-screen, skipped by keyboard and screen readers, not autofilled. A person leaves it empty; a bot that fills every input does not, and the server then saves and sends nothing. */}
+                <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", top: "auto", width: 1, height: 1, overflow: "hidden" }}>
+                  <input type="text" {...register(HONEYPOT_FIELD)} tabIndex={-1} autoComplete="off" />
+                </div>
                 {/* Player */}
                 <FieldSet legend={f.sectionPlayer}>
                   <Field label={f.player} error={reqErr("playerName")} className="sm:col-span-2">

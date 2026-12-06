@@ -7,12 +7,14 @@ import { GET as listCoaches } from "@/app/api/coaches/route";
 import { COACH_COOKIE } from "@/lib/coachAuth";
 import { SESSION_COOKIE, isAuthed } from "@/lib/auth";
 import { updateCoaches, updatePlayers, updateSettings, updateTeams } from "@/lib/db";
+import { resetRateLimitsForTests } from "@/lib/rateLimit";
 import { fromIp, jar, signInAsAdmin, signInAsCoach, signOut } from "./support/helpers";
 
 const L = { ar: "", he: "", en: "x" };
 
 beforeEach(async () => {
   signOut();
+  resetRateLimitsForTests(); // the per-account counters (owner) outlive a single test
   await updateSettings(() => ({}));
 });
 
@@ -62,7 +64,8 @@ describe("changing the password", () => {
     expect((await change("test-admin-password", "short")).status).toBe(422);
     expect((await change("nope", "long-enough-pw")).status).toBe(403);
     expect((await change("test-admin-password", "123456789")).status).toBe(422);
-    expect((await change("test-admin-password", "1234567890")).status).toBe(200);
+    expect((await change("test-admin-password", "1234567890")).status).toBe(422); // too common (see passwordStrength tests)
+    expect((await change("test-admin-password", "long-enough-pw")).status).toBe(200);
   });
 
   it("signs out older sessions but keeps this one", async () => {

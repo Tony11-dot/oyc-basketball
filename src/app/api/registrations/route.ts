@@ -7,6 +7,8 @@ import { sendRegistrationEmails } from "@/lib/mail";
 import { getAssets, fillRegistrationPdf, storeFilledPdf } from "@/lib/registrationPdf";
 import { verifyPaymentIntent } from "@/lib/payments";
 import { LIMITS, limitOrReject } from "@/lib/rateLimit";
+import { honeypotFilled } from "@/lib/honeypot";
+import { allowRegistrantEmail } from "@/lib/emailBudget";
 import type { Registration } from "@/lib/types";
 
 // A real form is a few KB plus a small drawn signature (about 20-60 KB). Anything
@@ -43,6 +45,11 @@ export async function POST(request: Request) {
     body = JSON.parse(text);
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  // A hidden field no person sees: a bot filled it. Answer like a success, store and send nothing.
+  if (honeypotFilled(body)) {
+    return Response.json({ registration: { id: randomUUID(), status: "new" } }, { status: 201 });
   }
 
   const result = validateRegistration(body);
@@ -134,7 +141,12 @@ export async function POST(request: Request) {
 
   // Confirmation + club notification with the filled PDF attached. Never throws;
   // awaited so the serverless function stays alive through the SMTP exchange.
-  await sendRegistrationEmails(registration, pdf);
+  // Per-address and site-wide daily budgets apply to the mail to the family only; the
+  // club's own notification always goes. Over budget: the registration stands, the
+  // confirmation is skipped and logged (no address in the log).
+  const verdict = await allowRegistrantEmail(registration.email);
+  if (!verdict.send) console.warn(`[mail] confirmation skipped for registration ${registration.id}: ${verdict.reason}`);
+  await sendRegistrationEmails(registration, pdf, { confirmation: verdict.send });
 
   return Response.json({ registration: publicRegistration(registration) }, { status: 201 });
 }
