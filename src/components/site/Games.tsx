@@ -162,17 +162,22 @@ export function Games({ teams, players, bg }: { teams: Team[]; players: Player[]
                       viewport={{ once: true, amount: 0.2 }}
                       transition={{ duration: 0.4, delay: Math.min(i, 6) * 0.05 }}
                       onClick={() => setSelected({ match, team })}
-                      role="button"
-                      tabIndex={0}
-                      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSelected({ match, team })}
                       className={cn(
-                        "group relative cursor-pointer overflow-hidden rounded-3xl text-white shadow-lg ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-2xl",
+                        "group relative cursor-pointer overflow-hidden rounded-3xl text-white shadow-lg ring-1 ring-black/5 transition duration-300 hover:-translate-y-1 hover:shadow-2xl focus-within:ring-4 focus-within:ring-white",
                         match.isHome === false
                           ? "bg-gradient-to-br from-brand-darker via-accent-dark to-accent"
                           : "bg-gradient-to-br from-brand-darker via-brand-dark to-brand-light",
                         past && "opacity-60 saturate-50",
                       )}
                     >
+                      {/* The card's keyboard way in: a real button under the content, so the list stays a list */}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setSelected({ match, team }); }}
+                        className="absolute inset-0 cursor-pointer rounded-3xl focus:outline-none"
+                      >
+                        <span className="sr-only">{`${pick(team.name)} ${t.games.vs} ${pick(match.opponent)}`}</span>
+                      </button>
                       {/* Full team photo (the squad) as a wide banner, fading into the card */}
                       <div className="relative w-full overflow-hidden" style={{ aspectRatio: team.aspectRatio ?? "16 / 9" }}>
                         <ImageBlock src={team.image} alt={pick(team.name)} rounded="rounded-none" objectPosition={team.imagePosition} className="transition duration-500 group-hover:scale-105" />
